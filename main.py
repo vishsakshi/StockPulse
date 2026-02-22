@@ -49,7 +49,7 @@ except Exception as e:
 
 print("Initializing NewsAPI...")
 try:
-    newsapi = NewsApiClient(api_key='48f2902dab504f7292eb832958380dd5')
+    newsapi = NewsApiClient(api_key="")
     print("✅ NewsAPI initialized")
 except Exception as e:
     print(f"❌ NewsAPI failed: {e}")
