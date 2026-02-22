@@ -1,210 +1,474 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <!-- Tell the browser to be responsive to screen width -->
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="">
     <meta name="author" content="">
-    <!-- Favicon icon -->
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-2.png') }}">
-    <title>JKS</title>
+    <title>JKS - Stock Prediction Results</title>
     
-	
-	<link href="{{ url_for('static', filename='owl.carousel.min.css') }}" rel="stylesheet" />
+    <link href="{{ url_for('static', filename='owl.carousel.min.css') }}" rel="stylesheet" />
     <link href="{{ url_for('static', filename='owl.theme.default.min.css') }}" rel="stylesheet" />
-    <!-- Bootstrap Core CSS -->
     <link href="{{ url_for('static', filename='bootstrap.min-RES.css') }}" rel="stylesheet">
-    <!-- Custom CSS -->
     <link href="{{ url_for('static', filename='helper.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='style-RES.css') }}" rel="stylesheet">
-    <!-- HTML5 Shim and Respond.js IE8 support of HTML5 elements and media queries -->
-    <!-- WARNING: Respond.js doesn't work if you view the page via file:** -->
-    <!--[if lt IE 9]>
-    <script src="https:**oss.maxcdn.com/libs/html5shiv/3.7.0/html5shiv.js"></script>
-    <script src="https:**oss.maxcdn.com/libs/respond.js/1.4.2/respond.min.js"></script>
-<![endif]-->
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        .page-wrapper {
+            background: #f8f9ff;
+            padding: 20px;
+        }
+
+        .page-titles {
+            margin-bottom: 30px;
+            animation: slideDown 0.6s ease-out;
+        }
+
+        .page-titles h3 {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            font-weight: 700;
+            font-size: 28px;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+        }
+
+        .card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 8px 24px rgba(102, 126, 234, 0.1);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            animation: fadeInUp 0.6s ease-out both;
+            overflow: hidden;
+        }
+
+        .card:nth-child(1) { animation-delay: 0.1s; }
+        .card:nth-child(2) { animation-delay: 0.2s; }
+        .card:nth-child(3) { animation-delay: 0.3s; }
+        .card:nth-child(4) { animation-delay: 0.4s; }
+
+        .card:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 16px 48px rgba(102, 126, 234, 0.2);
+        }
+
+        .card-title {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 15px 20px;
+            color: white;
+            border-radius: 15px 15px 0 0;
+        }
+
+        .card-title h4 {
+            margin: 0;
+            font-weight: 600;
+            font-size: 16px;
+            letter-spacing: 0.5px;
+        }
+
+        .card-body {
+            padding: 25px;
+        }
+
+        /* Stock Data Cards */
+        .widget-ten {
+            animation: fadeInUp 0.6s ease-out;
+        }
+
+        .bg-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+        }
+
+        .bg-success {
+            background: linear-gradient(135deg, #56ab2f 0%, #a8e063 100%) !important;
+        }
+
+        .bg-danger {
+            background: linear-gradient(135deg, #f93b1d 0%, #ea1e63 100%) !important;
+        }
+
+        .bg-warning {
+            background: linear-gradient(135deg, #ffa502 0%, #ffb800 100%) !important;
+        }
+
+        .bg-info {
+            background: linear-gradient(135deg, #00d2d3 0%, #928dab 100%) !important;
+        }
+
+        .bg-secondary {
+            background: linear-gradient(135deg, #757575 0%, #9e9e9e 100%) !important;
+        }
+
+        .color-white {
+            color: white !important;
+        }
+
+        .text-white {
+            color: white !important;
+        }
+
+        .media h2 {
+            font-weight: 700;
+            font-size: 24px;
+            transition: all 0.3s ease;
+        }
+
+        .media p {
+            font-weight: 500;
+            font-size: 13px;
+            opacity: 0.9;
+            margin-top: 8px;
+        }
+
+        /* Best Model Highlight */
+        .best-model-highlight {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: 3px solid #FFD700;
+            box-shadow: 0 15px 40px rgba(102, 126, 234, 0.3);
+            animation: pulse 2s infinite;
+        }
+
+        .best-model-highlight:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 50px rgba(102, 126, 234, 0.4);
+        }
+
+        /* Forecast Table */
+        .forecast-table {
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+        }
+
+        .forecast-table th {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: 600;
+            padding: 15px 12px;
+            text-align: center;
+        }
+
+        .forecast-table td {
+            padding: 12px;
+            text-align: center;
+            border-bottom: 1px solid #f0f0f0;
+            font-weight: 500;
+        }
+
+        .forecast-table tr:hover {
+            background-color: #f9f9ff;
+            transition: background-color 0.3s ease;
+        }
+
+        /* Comparison Table */
+        .comparison-table {
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
+            border-radius: 12px;
+            padding: 20px;
+            margin-top: 20px;
+            border-left: 4px solid #667eea;
+        }
+
+        .comparison-table h5 {
+            color: #667eea;
+            font-weight: 700;
+            margin-bottom: 15px;
+        }
+
+        /* Badge */
+        .badge-best {
+            background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
+            color: #333;
+            font-weight: bold;
+            padding: 8px 12px;
+            border-radius: 20px;
+            box-shadow: 0 4px 12px rgba(255, 215, 0, 0.3);
+            animation: slideDown 0.4s ease-out;
+        }
+
+        /* Row spacing */
+        .row {
+            margin-bottom: 25px;
+        }
+
+        /* Container alignment */
+        .container-fluid {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        /* Header styling */
+        .header {
+            background: white;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            border-bottom: 3px solid #667eea;
+        }
+
+        .menuzord-brand {
+            font-size: 24px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        /* Graph styling */
+        .sales-chart {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            background: #f9f9ff;
+            border-radius: 10px;
+        }
+
+        .sales-chart img {
+            max-width: 100%;
+            height: auto;
+            transition: transform 0.3s ease;
+        }
+
+        .sales-chart:hover img {
+            transform: scale(1.02);
+        }
+
+        /* Sentiment box */
+        .sentiment-box {
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
+            border-radius: 10px;
+            padding: 20px;
+            border-left: 4px solid #667eea;
+            margin-top: 15px;
+        }
+
+        /* News table */
+        .table {
+            border-collapse: collapse;
+            background: white;
+        }
+
+        .table thead th {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: 600;
+        }
+
+        .table tbody tr:hover {
+            background-color: #f9f9ff;
+            transition: background-color 0.3s ease;
+        }
+
+        /* Button hover effects */
+        a:hover {
+            transition: all 0.3s ease;
+        }
+
+        /* Loading animation */
+        @keyframes shimmer {
+            0% { background-position: -1000px 0; }
+            100% { background-position: 1000px 0; }
+        }
+
+        .loading {
+            animation: shimmer 2s infinite;
+        }
+    </style>
 </head>
 
 <body class="header-fix fix-sidebar">
-    <!-- Main wrapper  -->
     <div id="main-wrapper">
-        <!-- header header  -->
         <div class="header">
             <nav class="navbar top-navbar navbar-expand-md navbar-light">
-
-
-                <!-- Logo -->
                 <div class="navbar-header">
-                    <a href="http://localhost/www/wordpress-5.6.2/wordpress/" class="menuzord-brand"><img src="{{url_for('static', filename='logo-2.png')}}" />
-
-</a>
+                    <a href="http://127.0.0.1:5000" class="menuzord-brand">
+                        <span style="font-size: 24px; font-weight: bold; color: #667eea;">📈 Stock Pulse</span>
+                    </a>
                 </div>
-                <!-- End Logo -->
-
-
                 <div class="navbar-collapse">
-                    <!-- toggle and nav items -->
                     <ul class="navbar-nav mr-auto mt-md-0">
-                        <!-- This is  -->
-                        <li class="nav-item"> <a class="nav-link toggle-nav hidden-md-up text-muted  " href="javascript:void(0)"><i class="mdi mdi-menu"></i></a> </li>
-                        <li class="nav-item m-l-10"> <a class="nav-link sidebartoggle hidden-sm-down text-muted  " href="javascript:void(0)"><i class="ti-menu"></i></a> </li>
-                        
+                        <li class="nav-item"> <a class="nav-link toggle-nav hidden-md-up text-muted" href="javascript:void(0)"><i class="mdi mdi-menu"></i></a> </li>
+                        <li class="nav-item m-l-10"> <a class="nav-link sidebartoggle hidden-sm-down text-muted" href="javascript:void(0)"><i class="ti-menu"></i></a> </li>
                     </ul>
                 </div>
             </nav>
         </div>
-        <!-- End header header -->
-        <!-- Left Sidebar  -->
+        
         <div class="left-sidebar">
-            <!-- Sidebar scroll-->
             <div class="scroll-sidebar">
-                <!-- Sidebar navigation-->
                 <nav class="sidebar-nav">
                     <ul id="sidebar-menu">
                         <li class="nav-devider"></li>
                         <br>
-                        <li class="nav-label"><a href="http://localhost/www/wordpress-5.6.2/wordpress/">HOME</a></li>
-                        <li class="nav-label"><a href="http://127.0.0.1:5000">PREDICT THE FUTURE</a></li>
-                        
-                        <li class="nav-label"><a href="http://localhost/www/wordpress-5.6.2/wordpress/dashboard">DASHBOARD</a></li>
-                       
-                        <li class="nav-label"><a href="http://localhost/www/wordpress-5.6.2/wordpress/know-more/">ABOUT</a></li>
-                        
-                        
-                        <!-- <li class="nav-label"><a href="http://localhost/www/wordpress-5.6.2/wordpress/currency-converter/">CURRENCY CONVERTER</a></li> -->
-                       
-                        
-                        
-                        
-                        <li class="nav-label"><a href="http://localhost/www/wordpress-5.6.2/wordpress/home-2/#contact">CONTACT US</a></li>
-                        
-                        
-                        
+                        <li class="nav-label"><a href="http://127.0.0.1:5000">🏠 Back to Prediction</a></li>
                     </ul>
                 </nav>
-                <!-- End Sidebar navigation -->
             </div>
-            <!-- End Sidebar scroll-->
         </div>
-        <!-- End Left Sidebar  -->
-        <!-- Page wrapper  -->
+        
         <div class="page-wrapper">
-            <!-- Bread crumb -->
-            <div class="row page-titles">
-                <div class="col-md-5 align-self-center">
-                    <h3 class="text-primary">TODAY'S {{quote}} STOCK DATA</h3> </div>
-                <div class="col-md-7 align-self-center">
-                    
+            <div class="row page-titles" style="margin-left: 20px; margin-right: 20px;">
+                <div class="col-md-12 align-self-center">
+                    <h3 style="margin: 0; font-size: 32px;">
+                        📊 {{quote}} Stock Analysis
+                    </h3>
                 </div>
             </div>
-            <!-- End Bread crumb -->
-            <!-- Container fluid  -->
-            <div class="container-fluid">
-                <!-- Start Page Content -->
-                <div class="row">
-                    <div class="col-md-2">
-                        <div class="card bg-primary p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-bag f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{open_s}}</h2>
-                                    <p class="m-b-0 text-white">OPEN</p>
-                                </div>
+            
+            <div class="container-fluid" style="padding: 20px;">
+                <div class="row" style="gap: 15px; display: flex; flex-wrap: wrap; justify-content: space-between;">
+                    <div style="flex: 0 0 calc(16.666% - 12px); min-width: 160px; margin-bottom: 20px;">
+                        <div class="card bg-primary p-20" style="padding: 20px !important; min-height: 160px; display: flex; align-items: center; justify-content: center; border-radius: 15px;">
+                            <div style="width: 100%; text-align: center;">
+                                <div style="font-size: 45px; margin-bottom: 12px;"> </div>
+                                <h2 class="color-white text-white" style="margin: 8px 0; font-size: 18px; word-wrap: break-word; overflow-wrap: break-word;">{{currency}}<span style="display: block; font-size: 16px;">{{open_s}}</span></h2>
+                                <p class="m-b-0 text-white" style="font-size: 12px; margin-top: 10px; font-weight: 600;">OPEN</p>
                             </div>
                         </div>
                     </div>
                     
-                    <div class="col-md-2">
-                        <div class="card bg-warning p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-comment f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{high_s}}</h2>
-                                    <p class="m-b-0 text-white">HIGH</p>
-                                </div>
+                    <div style="flex: 0 0 calc(16.666% - 12px); min-width: 160px; margin-bottom: 20px;">
+                        <div class="card bg-warning p-20" style="padding: 20px !important; min-height: 160px; display: flex; align-items: center; justify-content: center; border-radius: 15px;">
+                            <div style="width: 100%; text-align: center;">
+                                <div style="font-size: 45px; margin-bottom: 12px;"> </div>
+                                <h2 class="color-white text-white" style="margin: 8px 0; font-size: 18px; word-wrap: break-word; overflow-wrap: break-word;">{{currency}}<span style="display: block; font-size: 16px;">{{high_s}}</span></h2>
+                                <p class="m-b-0 text-white" style="font-size: 12px; margin-top: 10px; font-weight: 600;">HIGH</p>
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-2">
-                        <div class="card bg-success p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-vector f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{low_s}}</h2>
-                                    <p class="m-b-0 text-white">LOW</p>
-                                </div>
+                    
+                    <div style="flex: 0 0 calc(16.666% - 12px); min-width: 160px; margin-bottom: 20px;">
+                        <div class="card bg-success p-20" style="padding: 20px !important; min-height: 160px; display: flex; align-items: center; justify-content: center; border-radius: 15px;">
+                            <div style="width: 100%; text-align: center;">
+                                <div style="font-size: 45px; margin-bottom: 12px;"> </div>
+                                <h2 class="color-white text-white" style="margin: 8px 0; font-size: 18px; word-wrap: break-word; overflow-wrap: break-word;">{{currency}}<span style="display: block; font-size: 16px;">{{low_s}}</span></h2>
+                                <p class="m-b-0 text-white" style="font-size: 12px; margin-top: 10px; font-weight: 600;">LOW</p>
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-2">
-                        <div class="card bg-danger p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-location-pin f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{close_s}}</h2>
-                                    <p class="m-b-0 text-white">CLOSE</p>
-                                </div>
+                    
+                    <div style="flex: 0 0 calc(16.666% - 12px); min-width: 160px; margin-bottom: 20px;">
+                        <div class="card bg-danger p-20" style="padding: 20px !important; min-height: 160px; display: flex; align-items: center; justify-content: center; border-radius: 15px;">
+                            <div style="width: 100%; text-align: center;">
+                                <div style="font-size: 45px; margin-bottom: 12px;"></div>
+                                <h2 class="color-white text-white" style="margin: 8px 0; font-size: 18px; word-wrap: break-word; overflow-wrap: break-word;">{{currency}}<span style="display: block; font-size: 16px;">{{close_s}}</span></h2>
+                                <p class="m-b-0 text-white" style="font-size: 12px; margin-top: 10px; font-weight: 600;">CLOSE</p>
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-2">
-                        <div class="card bg-warning p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-comment f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{adj_close}}</h2>
-                                    <p class="m-b-0 text-white">ADJ CLOSE</p>
-                                </div>
+                    
+                    <div style="flex: 0 0 calc(16.666% - 12px); min-width: 160px; margin-bottom: 20px;">
+                        <div class="card bg-warning p-20" style="padding: 20px !important; min-height: 160px; display: flex; align-items: center; justify-content: center; border-radius: 15px;">
+                            <div style="width: 100%; text-align: center;">
+                                <div style="font-size: 45px; margin-bottom: 12px;"></div>
+                                <h2 class="color-white text-white" style="margin: 8px 0; font-size: 18px; word-wrap: break-word; overflow-wrap: break-word;">{{currency}}<span style="display: block; font-size: 16px;">{{adj_close}}</span></h2>
+                                <p class="m-b-0 text-white" style="font-size: 12px; margin-top: 10px; font-weight: 600;">ADJ CLOSE</p>
                             </div>
                         </div>
                     </div>
-
-
-
-                    <div class="col-md-2">
-                        <div class="card bg-primary p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-bag f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{vol}}</h2>
-                                    <p class="m-b-0 text-white">VOLUME</p>
-                                </div>
+                    
+                    <div style="flex: 0 0 calc(16.666% - 12px); min-width: 160px; margin-bottom: 20px;">
+                        <div class="card bg-info p-20" style="padding: 20px !important; min-height: 160px; display: flex; align-items: center; justify-content: center; border-radius: 15px;">
+                            <div style="width: 100%; text-align: center;">
+                                <div style="font-size: 45px; margin-bottom: 12px;"></div>
+                                <h2 class="color-white text-white" style="margin: 8px 0; font-size: 16px; word-wrap: break-word; overflow-wrap: break-word;"><span style="display: block; font-size: 16px;">{{vol}}</span></h2>
+                                <p class="m-b-0 text-white" style="font-size: 12px; margin-top: 10px; font-weight: 600;">VOLUME</p>
                             </div>
                         </div>
                     </div>
                 </div>
 
                 <div class="row">
+                    <div class="col-lg-6">
+                        <div class="card">
+                            <div class="card-title" style="padding: 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 15px 15px 0 0;">
+                                <h4 style="margin: 0; color: white; font-size: 18px; font-weight: 700;">RECENT TRENDS IN {{quote}} STOCK PRICES</h4>
+                            </div>
+                            <div class="sales-chart" style="position: relative; padding: 40px 20px 60px 60px; background: #f9f9ff;">
+                                <div style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); writing-mode: vertical-rl; text-orientation: mixed; font-weight: bold; color: #667eea; font-size: 11px; white-space: nowrap;"> Price (₹/$)</div>
+                                <div style="position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%); font-weight: bold; color: #667eea; font-size: 11px; white-space: nowrap;">Trading Days →</div>
+                                <img src="{{url_for('static', filename='Trends.png')}}" style="width: 100%; height: auto; display: block;" />
+                            </div>
+                        </div>
+                    </div>
+                    
                     <div class="col-lg-6">
                         <div class="card">
                             <div class="card-title">
-                                <h4>RECENT TRENDS IN {{quote}} STOCK PRICES</h4>
+                                <h4> BEST MODEL COMPARISON - {{best_model}}</h4>
                             </div>
-                            <div class="sales-chart">
-                                <img src="{{url_for('static', filename='Trends.png')}}" />
+                            <div class="comparison-table">
+                                <h5>All Models Performance (Lower RMSE is Better)</h5>
+                                <table class="forecast-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Model</th>
+                                            <th>RMSE</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for model_name, error in errors_dict.items() %}
+                                            <tr {% if model_name == best_model %}style="background-color: #fffacd;"{% endif %}>
+                                                <td><strong>{{ model_name }}</strong></td>
+                                                <td>{{ "%.4f"|format(error) }}</td>
+                                                <td>
+                                                    {% if model_name == best_model %}
+                                                        <span class="badge-best">BEST</span>
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
-                        <!-- /# card -->
                     </div>
-                    <!-- /# column -->
-                    
+                </div>
+
+                <!-- INDIVIDUAL MODEL SECTIONS -->
+                <div class="row">
                     <div class="col-lg-6">
-                        <div class="card">
+                        <div class="card model-card">
                             <div class="card-title">
                                 <h4>ARIMA MODEL ACCURACY</h4>
                             </div>
@@ -212,11 +476,10 @@
                                 <img src="{{url_for('static', filename='ARIMA.png')}}" />
                             </div>
                         </div>
-                        <!-- /# card -->
                     </div>
-                    <!-- /# column -->
+                    
                     <div class="col-lg-6">
-                        <div class="card">
+                        <div class="card model-card">
                             <div class="card-title">
                                 <h4>LSTM MODEL ACCURACY</h4>
                             </div>
@@ -225,8 +488,9 @@
                             </div>
                         </div>
                     </div>
+
                     <div class="col-lg-6">
-                        <div class="card">
+                        <div class="card model-card">
                             <div class="card-title">
                                 <h4>LINEAR REGRESSION MODEL ACCURACY</h4>
                             </div>
@@ -235,320 +499,290 @@
                             </div>
                         </div>
                     </div>
-                    <!-- ARIMA PRED -->
-                    <div class="col-md-4">
-                        <div class="card bg-success p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-vector f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{arima_pred}}</h2>
-                                    <p class="m-b-0 text-white">TOMORROW'S {{quote}} CLOSING PRICE BY ARIMA</p>
+
+                    <div class="col-lg-6">
+                        <div class="card model-card">
+                            <div class="card-title">
+                                <h4>XGBOOST MODEL ACCURACY</h4>
+                            </div>
+                            <div class="team-chart">
+                                <img src="{{url_for('static', filename='XGBoost.png')}}" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-6">
+                        <div class="card model-card">
+                            <div class="card-title">
+                                <h4>GRADIENT BOOSTING MODEL ACCURACY</h4>
+                            </div>
+                            <div class="team-chart">
+                                <img src="{{url_for('static', filename='GradientBoosting.png')}}" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-6">
+                        <div class="card model-card">
+                            <div class="card-title">
+                                <h4>RANDOM FOREST MODEL ACCURACY</h4>
+                            </div>
+                            <div class="team-chart">
+                                <img src="{{url_for('static', filename='RandomForest.png')}}" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PREDICTIONS FOR NEXT 7 DAYS - BEST MODEL ONLY -->
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card best-model-highlight">
+                            <div class="card-title">
+                                <h4> {{quote}} PREDICTED PRICE - NEXT 7 DAYS ({{best_model}})</h4>
+                            </div>
+                            <div class="card-body">
+                                <table class="forecast-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Day</th>
+                                            <th>Predicted Price</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for i in range(7) %}
+                                            <tr>
+                                                <td><strong>Day {{ i + 1 }}</strong></td>
+                                                <td style="font-weight: bold; color: #FFD700;">
+                                                    {% if best_forecast[i] is iterable and best_forecast[i]|length > 0 %}
+                                                        {{currency}}{{ "%.2f"|format(best_forecast[i][0]) }}
+                                                    {% else %}
+                                                        {{currency}}{{ "%.2f"|format(best_forecast[i]) }}
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card best-model-highlight">
+                            <div class="card-title">
+                                <h4>TODAY'S PRICE </h4>
+                            </div>
+                            <div class="card-body" style="text-align: center; padding: 40px;">
+                                <h1 style="color: #FFD700; font-size: 48px; margin: 0; font-weight: bold;">
+                                    {% if best_forecast[0] is iterable and best_forecast[0]|length > 0 %}
+                                        {{currency}}{{ "%.2f"|format(best_forecast[0][0]) }}
+                                    {% else %}
+                                        {{currency}}{{ "%.2f"|format(best_forecast[0]) }}
+                                    {% endif %}
+                                </h1>
+                                <p style="color: white; font-size: 18px; margin-top: 20px; font-weight: bold;">
+                                    <i class="ti-check"></i> Based on {{best_model}} (RMSE: {{best_error}})
+                                </p>
+                                <p style="color: #FFD700; font-size: 14px;">
+                                     Most Accurate Model
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MODEL ACCURACY SECTION -->
+                <div class="row">
+                    <div class="col-md-12">
+                        <div class="card">
+                            <div class="card-title">
+                                <h4> MODEL ACCURACY COMPARISON (RMSE) - Lower is Better</h4>
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-2">
+                                        <div class="card {% if best_model == 'ARIMA' %}best-model-highlight{% else %}bg-primary{% endif %} p-20">
+                                            <div class="media widget-ten">
+                                                <div class="media-left">
+                                                    <span><i class="ti-vector f-s-40"></i></span>
+                                                </div>
+                                                <div class="media-body media-text-right">
+                                                    <h3 class="color-white text-white">{{error_arima}}</h3>
+                                                    <p class="m-b-0 text-white">ARIMA RMSE</p>
+                                                    {% if best_model == 'ARIMA' %}<p style="color: #FFD700; font-weight: bold;"> BEST</p>{% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <div class="card {% if best_model == 'LSTM' %}best-model-highlight{% else %}bg-primary{% endif %} p-20">
+                                            <div class="media widget-ten">
+                                                <div class="media-left">
+                                                    <span><i class="ti-comment f-s-40"></i></span>
+                                                </div>
+                                                <div class="media-body media-text-right">
+                                                    <h3 class="color-white text-white">{{error_lstm}}</h3>
+                                                    <p class="m-b-0 text-white">LSTM RMSE</p>
+                                                    {% if best_model == 'LSTM' %}<p style="color: #FFD700; font-weight: bold;">⭐ BEST</p>{% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <div class="card {% if best_model == 'Linear Regression' %}best-model-highlight{% else %}bg-primary{% endif %} p-20">
+                                            <div class="media widget-ten">
+                                                <div class="media-left">
+                                                    <span><i class="ti-location-pin f-s-40"></i></span>
+                                                </div>
+                                                <div class="media-body media-text-right">
+                                                    <h3 class="color-white text-white">{{error_lr}}</h3>
+                                                    <p class="m-b-0 text-white">LR RMSE</p>
+                                                    {% if best_model == 'Linear Regression' %}<p style="color: #FFD700; font-weight: bold;">⭐ BEST</p>{% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <div class="card {% if best_model == 'XGBoost' %}best-model-highlight{% else %}bg-info{% endif %} p-20">
+                                            <div class="media widget-ten">
+                                                <div class="media-left">
+                                                    <span><i class="ti-bag f-s-40"></i></span>
+                                                </div>
+                                                <div class="media-body media-text-right">
+                                                    <h3 class="color-white text-white">{{error_xgb}}</h3>
+                                                    <p class="m-b-0 text-white">XGBoost RMSE</p>
+                                                    {% if best_model == 'XGBoost' %}<p style="color: #FFD700; font-weight: bold;">⭐ BEST</p>{% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <div class="card {% if best_model == 'Gradient Boosting' %}best-model-highlight{% else %}bg-warning{% endif %} p-20">
+                                            <div class="media widget-ten">
+                                                <div class="media-left">
+                                                    <span><i class="ti-comment f-s-40"></i></span>
+                                                </div>
+                                                <div class="media-body media-text-right">
+                                                    <h3 class="color-white text-white">{{error_gb}}</h3>
+                                                    <p class="m-b-0 text-white">GB RMSE</p>
+                                                    {% if best_model == 'Gradient Boosting' %}<p style="color: #FFD700; font-weight: bold;">⭐ BEST</p>{% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <div class="card {% if best_model == 'Random Forest' %}best-model-highlight{% else %}bg-success{% endif %} p-20">
+                                            <div class="media widget-ten">
+                                                <div class="media-left">
+                                                    <span><i class="ti-location-pin f-s-40"></i></span>
+                                                </div>
+                                                <div class="media-body media-text-right">
+                                                    <h3 class="color-white text-white">{{error_rf}}</h3>
+                                                    <p class="m-b-0 text-white">RF RMSE</p>
+                                                    {% if best_model == 'Random Forest' %}<p style="color: #FFD700; font-weight: bold;"> BEST</p>{% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    
-                    <!-- LSTM PRED -->
-                    <div class="col-md-4">
-                        <div class="card bg-warning p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-comment f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{lstm_pred}}</h2>
-                                    <p class="m-b-0 text-white">TOMORROW'S {{quote}} CLOSING PRICE BY LSTM</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <!-- LR PRED -->
-                    <div class="col-md-4">
-                        <div class="card bg-danger p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-location-pin f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{lr_pred}}</h2>
-                                    <p class="m-b-0 text-white">TOMORROW'S {{quote}} CLOSING PRICE BY LINEAR REGRESSION</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <!-- ARIMA ERR-->
-                    <div class="col-md-4">
-                        <div class="card bg-primary p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-vector f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{error_arima}}</h2>
-                                    <p class="m-b-0 text-white">ARIMA RMSE</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- LSTM ERR -->
-                    <div class="col-md-4">
-                        <div class="card bg-primary p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-comment f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{error_lstm}}</h2>
-                                    <p class="m-b-0 text-white">LSTM RMSE</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <!-- LR ERR -->
-                    <div class="col-md-4">
-                        <div class="card bg-primary p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-location-pin f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{error_lr}}</h2>
-                                    <p class="m-b-0 text-white">LINEAR REGRESSION RMSE</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <!-- /# column -->
+                </div>
+
+                <!-- NEWS AND REDDIT SECTION -->
+                <div class="row">
                     <div class="col-lg-12">
                         <div class="card">
                             <div class="card-title">
-                                <h4>RECENT TWEETS AND NEWS ABOUT {{quote}} </h4>
+                                <h4>📰 REAL NEWS & REDDIT DISCUSSIONS ABOUT {{quote}}</h4>
                             </div>
                             <div class="card-body">
                                 <div class="table-responsive">
-                                    <table class="table">
+                                    <table class="table table-striped">
                                         <thead>
                                             <tr>
                                                 <th>#</th>
-                                                <th>Tweets</th>
-                                                <th></th>
-                                                <th></th>
-                                                <th></th>
+                                                <th>Source</th>
+                                                <th>Headline / Discussion</th>
+                                                <th>Type</th>
                                             </tr>
                                         </thead>
                                         <tbody>
-                                          
-                                            <tr>
-                                                <td>
-                                                    <div class="round-img">
-                                                        <a href="https://twitter.com/"><img style="padding: 0px,0px,0px,0px;width:70px;height: 70px;" src="{{url_for('static', filename='twitter-logo.png')}}" alt=""></a>
-                                                    </div>
-                                                </td>
-                                                <td>{% for i in range(0,12) %}
-                                          {{tw_list[i]}}<br>
-                                          {% endfor %}</td>
-                                                <td><span></span></td>
-                                                <td><span></span></td>
-                                                <td><span class="badge badge-success"></span></td>
-                                            </tr>
-                                            
+                                            {% if tw_list %}
+                                                {% for item in tw_list %}
+                                                    <tr>
+                                                        <td><strong>{{ loop.index }}</strong></td>
+                                                        <td>
+                                                            {% if loop.index <= (tw_list|length // 2) %}
+                                                                <span class="badge badge-info"> News</span>
+                                                            {% else %}
+                                                                <span class="badge badge-warning"> Reddit</span>
+                                                            {% endif %}
+                                                        </td>
+                                                        <td>
+                                                            <small>{{ item[:150] }}{% if item|length > 150 %}...{% endif %}</small>
+                                                        </td>
+                                                        <td>
+                                                            <span class="badge badge-success">Analyzed ✓</span>
+                                                        </td>
+                                                    </tr>
+                                                {% endfor %}
+                                            {% else %}
+                                                <tr>
+                                                    <td colspan="4" class="text-center">
+                                                        <em>Loading headlines from NewsAPI and Reddit...</em>
+                                                    </td>
+                                                </tr>
+                                            {% endif %}
                                         </tbody>
                                     </table>
+                                </div>
+                                
+                                <div style="padding-top: 20px; background-color: #f9f9f9; padding: 20px; border-radius: 8px; border-left: 4px solid #007bff;">
+                                    <h5 style="margin-top: 0;"> Sentiment Analysis Breakdown (FinBERT + VADER)</h5>
+                                    <div style="display: flex; gap: 30px; margin-top: 15px; flex-wrap: wrap;">
+                                        <div>
+                                            <h6 style="color: #28a745; margin-bottom: 5px;"> Positive Sources</h6>
+                                            <p style="font-size: 24px; font-weight: bold; color: #28a745; margin: 0;">{{ pos }}</p>
+                                        </div>
+                                        <div>
+                                            <h6 style="color: #dc3545; margin-bottom: 5px;"> Negative Sources</h6>
+                                            <p style="font-size: 24px; font-weight: bold; color: #dc3545; margin: 0;">{{ neg }}</p>
+                                        </div>
+                                        <div>
+                                            <h6 style="color: #6c757d; margin-bottom: 5px;"> Neutral Sources</h6>
+                                            <p style="font-size: 24px; font-weight: bold; color: #6c757d; margin: 0;">{{ neutral }}</p>
+                                        </div>
+                                        <div>
+                                            <h6 style="color: #007bff; margin-bottom: 5px;"> Total Sources</h6>
+                                            <p style="font-size: 24px; font-weight: bold; color: #007bff; margin: 0;">{{ pos + neg + neutral }}</p>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                            <div class="col-lg-6">
-                        <div class="card">
-                            <div class="card-title">
-                                <h4>SENTIMENT ANALYSIS FOR {{quote}} TWEETS</h4>
-                            </div>
-                            <div class="sales-chart">
-                                <img src="{{url_for('static', filename='SA.png')}}" />
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-lg-6">
-                        <div class="card">
-                            <div class="card-title">
-                                <h4>PREDICTED {{quote}} PRICE FOR THE NEXT 7 DAYS</h4>
-                            </div>
-                            <div class="card-body">
-                                <div class="table-responsive">
-                                    <table class="table">
-                                        <thead>
-                                            <tr>
-                                                <th>#</th>
-                                                <th>Close</th>
-                                                <th></th>
-                                                <th></th>
-                                                <th></th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                          
-                                            <tr>
-                                                <td>
-                                                    <div>
-                                                        <a href="https://finance.yahoo.com/quote/{{quote}}"><img style="padding: 0px,0px,0px,0px;width:120px;height: 120px;" src="{{url_for('static', filename='fore.png')}}" alt=""></a>
-                                                    </div>
-                                                </td>
-                                                <td>{% for row in forecast_set %}
-                                          {{row[0]}}<br>
-                                          {% endfor %}</td>
-                                                <td><span></span></td>
-                                                <td><span></span></td>
-                                                <td><span class="badge badge-success"></span></td>
-                                            </tr>
-                                            
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-             
+                </div>
 
-                    <!-- OVERALL POLARITY -->
-                    <div class="col-md-4">
-                        <div class="card bg-success p-20">
-                            <div class="media widget-ten">
-                                <div class="media-left meida media-middle">
-                                    <span><i class="ti-location-pin f-s-40"></i></span>
-                                </div>
-                                <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white">{{tw_pol}}</h2>
-                                    <p class="m-b-0 text-white">OVERALL TWEETS POLARITY</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-lg-8">
-                        <div class="card bg-primary p-20">
+                <!-- RECOMMENDATION SECTION -->
+                <div class="row">
+                    <div class="col-lg-12">
+                        <div class="card best-model-highlight">
                             <div class="media widget-ten">
                                 <div class="media-left meida media-middle">
                                     <span><i class="ti-comment f-s-40"></i></span>
                                 </div>
                                 <div class="media-body media-text-right">
-                                    <h2 class="color-white text-white" style="text-align: left;">According to the ML Predictions & Sentiment Analysis of the Tweets, a {{idea}} in {{quote}} stock is expected => {{decision}}</h2>
-                                    <p class="m-b-0 text-white">RECOMMENDATION</p>
+                                    <h2 class="color-white text-white" style="text-align: left;"> BEST MODEL: <strong>{{best_model}}</strong> (RMSE: {{best_error}}) | Prediction: {{idea}} | Recommendation: <strong>{{decision}}</strong> | Sentiment: {{sentiment_signal}}</h2>
+                                    <p class="m-b-0 text-white">Based on ML Predictions & FinBERT Sentiment Analysis</p>
                                 </div>
                             </div>
                         </div>
                     </div>
-
-
-
-
-
-
-                    
-                    <!-- /# column -->
                 </div>
-                <!-- /# row -->
-
-                
-
-                
-
-
-                
-                        
-                    
-
-                
-                <!-- End PAge Content -->
             </div>
-            <!-- End Container fluid  -->
-            <!-- footer -->
-            <div class="footer-section-area padding-top-bottom">
-  <div class="container" style="background-color: #1f2b31;">
-    <div class="row">
-      <div class="col-lg-3 col-md-3 col-sm-6 col-xs-12"><img  src="{{url_for('static', filename='logo-2.png')}}"</a>
-        <p style="color:white;">JKS was started with a common goal of serving the finance community while they make transitions. All our team members bring to table their unique expertise and experience of stock market which they would like to pass on to future investors.</p>
-        
-      </div>
-      <div class="col-lg-3 col-md-3 col-sm-6 col-xs-12">
-        <div>
-          <h3 style="color:white;padding-top: 20px;padding-left: 0px;">Contact Us</h3>
-        </div>
-        <div style="padding-top: 25px;">
-         <ul style="color:white;">
-          <li>
-JKS, Office 206, Hubtown Solaris, Prof. NS Phadke Road,
-Churchgate (E) Mumbai, Maharashtra, India</li>
-          <li><i class="fa fa-envelope-o fa-2x"></i>info.bom@jks.com</li>
-          <li><i class="fa fa-phone fa-2x"></i>+91 98 19384052</li>
-        </ul>
-
-
-         
-        </div>
-      </div>
-      <div class="col-lg-3 col-md-3 col-sm-6 col-xs-12">
-        <div>
-          <h3 style="color:white;padding-top: 25px;padding-left: 0px;">Quick Links</h3>
-        </div>
-        <div class="information">
-          <ul>
-            <li><a style="color:white;padding-top: 10px;" href="http://localhost/www/wordpress-5.6.2/wordpress/"> <i class="fa fa-arrow-right"></i> HOME</a></li>
-            <li><a style="color:white;" href="http://localhost/www/wordpress-5.6.2/wordpress/dashboard"> <i class="fa fa-arrow-right"></i> DASHBOARD</a></li>
-            <li><a style="color:white;" href="http://localhost/www/wordpress-5.6.2/wordpress/know-more/"> <i class="fa fa-arrow-right"></i> ABOUT</a></li>
-            <!-- <li><a style="color:white;" href="http://localhost/www/wordpress-5.6.2/wordpress/currency-converter/"> <i class="fa fa-arrow-right"></i> CURRENCY CONVERTER</a></li> -->
-            <li><a style="color:white;" href="http://localhost/www/wordpress-5.6.2/wordpress/home-2/#contact"> <i class="fa fa-arrow-right"></i> CONTACT US</a></li>
-
-          </ul>
-        </div>
-      </div>
-      <div class="col-lg-3 col-md-3 col-sm-6 col-xs-12">
-        <div>
-          <h3 style="color:white;padding-top: 20px;padding-left: 0px;">Location</h3>
-        </div>
-        <div class="our-service">
-          <iframe src="https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d60383.60024757153!2d72.8317!3d18.9325!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x65cbb9c5d81e88aa!2sJKS%20Wealth%20Management%20Pvt.%20Ltd!5e0!3m2!1sen!2sus!4v1571992752493!5m2!1sen!2sus" width="200" height="200" frameborder="0" style="border:0;padding-left: 0px;" allowfullscreen="false"></iframe>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-            <!-- End footer -->
-        </div>
-        <!-- End Page wrapper  -->
-    </div>
-    
-    <!-- End Wrapper -->
-    <!-- All Jquery -->
-    <script src="{{url_for('static', filename='jquery-RES.min.js ')}}"></script>
-    <!-- Bootstrap tether Core JavaScript -->
-    <script src="{{url_for('static', filename='popper.min.js')}}"></script>
-    <script src="{{url_for('static', filename='bootstrap-RES.min.js')}}"></script>
-    <!-- slimscrollbar scrollbar JavaScript -->
-    <script src="{{url_for('static', filename='jquery.slimscroll.js')}}"></script>
-    <!--Menu sidebar -->
-    <script src="{{url_for('static', filename='sidebarmenu.js')}}"></script>
-    <!--stickey kit -->
-    <script src="{{url_for('static', filename='sticky-kit.min.js')}}"></script>
-	
-	
-    <script src="{{url_for('static', filename='d3.min.js')}}"></script>
-    <script src="{{url_for('static', filename='topojson.js')}}"></script>
-    <script src="{{url_for('static', filename='datamaps.world.min.js')}}"></script>
-    <script src="{{url_for('static', filename='datamap-init.js')}}"></script>
-
-    <script src="{{url_for('static', filename='jquery.simpleWeather.min.js')}}"></script>
-    <script src="{{url_for('static', filename='weather-init.js')}}"></script>
-    <script src="{{url_for('static', filename='owl.carousel.min.js')}}"></script>
-    <script src="{{url_for('static', filename='owl.carousel-init.js')}}"></script>
-
-    <!-- Echart -->
-    <script src="{{url_for('static', filename='echarts.js')}}"></script>
-    <script src="{{url_for('static', filename='dashboard1-init.js')}}"></script>
-    <!--Custom JavaScript -->
-    <script src="{{url_for('static', filename='custom.min.js')}}"></script>
-
-</body>
-
-</html>
+            
+            <div class="footer-section-area padding-top-bottom" style="display: none;">
+            </div>

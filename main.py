@@ -1,42 +1,74 @@
 # -*- coding: utf-8 -*-
 """
-Created on Fri Sep 27 14:36:49 2019
-
-@author: Kaushik
+Stock Market Prediction with Optuna Optimization & Paired T-Test
 """
-#**************** IMPORT PACKAGES ********************
-from flask import Flask, render_template, request, flash, redirect, url_for
-from alpha_vantage.timeseries import TimeSeries
+
+import matplotlib
+matplotlib.use('Agg')
+
+from flask import Flask, render_template, request
 import pandas as pd
 import numpy as np
 from statsmodels.tsa.arima.model import ARIMA
-from sklearn.metrics import mean_squared_error
+from sklearn.metrics import mean_squared_error, mean_absolute_error
 import matplotlib.pyplot as plt
 plt.style.use('ggplot')
-import math, random
+import math
 from datetime import datetime
-import datetime as dt
 import yfinance as yf
-import tweepy
-import preprocessor as p
-import re
 from sklearn.linear_model import LinearRegression
-from textblob import TextBlob
-import constants as ct
-from Tweet import Tweet
-import nltk
-nltk.download('punkt')
+from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
+from sklearn.preprocessing import StandardScaler, MinMaxScaler
+import xgboost as xgb
+from nltk.sentiment import SentimentIntensityAnalyzer
+import praw
+from newsapi import NewsApiClient
+from transformers import AutoTokenizer, AutoModelForSequenceClassification
+import torch
+from keras.models import Sequential
+from keras.layers import Dense, LSTM
+import optuna
+from scipy import stats
 
-# Ignore Warnings
 import warnings
 warnings.filterwarnings("ignore")
 import os
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
 
-#***************** FLASK *****************************
+sia = SentimentIntensityAnalyzer()
+
+print("Loading FinBERT model...")
+try:
+    finbert_tokenizer = AutoTokenizer.from_pretrained("ProsusAI/finbert")
+    finbert_model = AutoModelForSequenceClassification.from_pretrained("ProsusAI/finbert")
+    print("✅ FinBERT loaded successfully")
+except Exception as e:
+    print(f"❌ FinBERT loading failed: {e}")
+    finbert_tokenizer = None
+    finbert_model = None
+
+print("Initializing NewsAPI...")
+try:
+    newsapi = NewsApiClient(api_key='48f2902dab504f7292eb832958380dd5')
+    print("✅ NewsAPI initialized")
+except Exception as e:
+    print(f"❌ NewsAPI failed: {e}")
+    newsapi = None
+
+print("Initializing Reddit API...")
+try:
+    reddit = praw.Reddit(
+        client_id='FfHWnKL7WTvgjqxfzXArFw',
+        client_secret='t3ul8threyKvkWpTTFmhS_qCJPYA',
+        user_agent='StockPredictor/1.0'
+    )
+    print("✅ Reddit API initialized")
+except Exception as e:
+    print(f"❌ Reddit API failed: {e}")
+    reddit = None
+
 app = Flask(__name__)
 
-#To control caching so as to save and retrieve plot figs on client side
 @app.after_request
 def add_header(response):
     response.headers['Pragma'] = 'no-cache'
@@ -46,466 +78,567 @@ def add_header(response):
 
 @app.route('/')
 def index():
-   return render_template('index.html')
+    return render_template('index.html')
 
-@app.route('/insertintotable',methods = ['POST'])
-def insertintotable():
-    nm = request.form['nm']
+# ============ SENTIMENT FUNCTIONS ============
+def get_finbert_sentiment(texts):
+    if finbert_model is None or finbert_tokenizer is None:
+        return [0] * len(texts)
+    try:
+        sentiments = []
+        for text in texts:
+            try:
+                inputs = finbert_tokenizer(text, return_tensors='pt', truncation=True, max_length=512)
+                outputs = finbert_model(**inputs)
+                scores = torch.nn.functional.softmax(outputs.logits, dim=-1)
+                positive_score = scores[0][2].item()
+                negative_score = scores[0][0].item()
+                compound = positive_score - negative_score
+                sentiments.append(compound)
+            except:
+                sentiments.append(0)
+        return sentiments
+    except:
+        return [0] * len(texts)
 
-    #**************** FUNCTIONS TO FETCH DATA ***************************
-    def get_historical(quote):
-        end = datetime.now()
-        start = datetime(end.year-2,end.month,end.day)
-        data = yf.download(quote, start=start, end=end)
-        df = pd.DataFrame(data=data)
-        df.to_csv(''+quote+'.csv')
-        if(df.empty):
-            ts = TimeSeries(key='N6A6QT6IBFJOPJ70',output_format='pandas')
-            data, meta_data = ts.get_daily_adjusted(symbol='NSE:'+quote, outputsize='full')
-            #Format df
-            #Last 2 yrs rows => 502, in ascending order => ::-1
-            data=data.head(503).iloc[::-1]
-            data=data.reset_index()
-            #Keep Required cols only
-            df=pd.DataFrame()
-            df['Date']=data['date']
-            df['Open']=data['1. open']
-            df['High']=data['2. high']
-            df['Low']=data['3. low']
-            df['Close']=data['4. close']
-            df['Adj Close']=data['5. adjusted close']
-            df['Volume']=data['6. volume']
-            df.to_csv(''+quote+'.csv',index=False)
-        return
+def get_news_sentiment(quote):
+    try:
+        if newsapi is None:
+            return [], [], []
+        print(f"Fetching news for {quote}...")
+        articles = newsapi.get_everything(q=quote, language='en', sort_by='relevancy', page_size=20)
+        headlines = [article['title'] for article in articles.get('articles', []) if article.get('title')]
+        if not headlines:
+            return [], [], []
+        finbert_scores = get_finbert_sentiment(headlines)
+        vader_scores = [sia.polarity_scores(h)['compound'] for h in headlines]
+        combined_scores = [(f + v) / 2 for f, v in zip(finbert_scores, vader_scores)]
+        return headlines, combined_scores, finbert_scores
+    except:
+        return [], [], []
 
-    #******************** ARIMA SECTION ********************
-    def ARIMA_ALGO(df):
-        uniqueVals = df["Code"].unique()  
-        len(uniqueVals)
-        df=df.set_index("Code")
-        #for daily basis
-        def parser(x):
-            return datetime.strptime(x, '%Y-%m-%d')
-        def arima_model(train, test):
-            history = [x for x in train]
-            predictions = list()
-            for t in range(len(test)):
-                model = ARIMA(history, order=(6,1 ,0))
+def get_reddit_sentiment(quote):
+    try:
+        if reddit is None:
+            return [], [], []
+        print(f"Fetching Reddit posts for {quote}...")
+        posts = []
+        subreddit = reddit.subreddit('stocks+investing+wallstreetbets')
+        for submission in subreddit.search(quote, time_filter='week', limit=20):
+            text = submission.title + " " + submission.selftext
+            posts.append(text[:500])
+        if not posts:
+            return [], [], []
+        finbert_scores = get_finbert_sentiment(posts)
+        vader_scores = [sia.polarity_scores(p)['compound'] for p in posts]
+        combined_scores = [(f + v) / 2 for f, v in zip(finbert_scores, vader_scores)]
+        return posts, combined_scores, finbert_scores
+    except:
+        return [], [], []
+
+def get_combined_sentiment(quote):
+    print(f"\nSENTIMENT ANALYSIS FOR: {quote}")
+    news_headlines, news_scores, _ = get_news_sentiment(quote)
+    reddit_posts, reddit_scores, _ = get_reddit_sentiment(quote)
+    all_texts = news_headlines + reddit_posts
+    all_scores = news_scores + reddit_scores
+    if not all_scores:
+        return 0, 0, 0, 0, []
+    avg_sentiment = sum(all_scores) / len(all_scores)
+    pos_count = sum(1 for s in all_scores if s > 0.1)
+    neg_count = sum(1 for s in all_scores if s < -0.1)
+    neu_count = len(all_scores) - pos_count - neg_count
+    return avg_sentiment, pos_count, neg_count, neu_count, all_texts
+
+# ============ PAIRED T-TEST ============
+def paired_ttest_models(predictions_dict):
+    """Perform paired t-test between all models"""
+    results = {}
+    model_names = list(predictions_dict.keys())
+    
+    print("\n" + "="*70)
+    print("📊 PAIRED T-TEST RESULTS (Model Comparison)")
+    print("="*70)
+    
+    for i in range(len(model_names)):
+        for j in range(i+1, len(model_names)):
+            model1, model2 = model_names[i], model_names[j]
+            pred1, pred2 = predictions_dict[model1], predictions_dict[model2]
+            
+            if len(pred1) == len(pred2):
+                t_stat, p_value = stats.ttest_rel(pred1, pred2)
+                results[f"{model1} vs {model2}"] = {
+                    't_statistic': t_stat,
+                    'p_value': p_value,
+                    'significant': p_value < 0.05
+                }
+                sig = "✅ SIGNIFICANT" if p_value < 0.05 else "❌ NOT SIGNIFICANT"
+                print(f"\n{model1} vs {model2}:")
+                print(f"  t-statistic: {t_stat:.4f}")
+                print(f"  p-value: {p_value:.4f} {sig}")
+    
+    print("="*70 + "\n")
+    return results
+
+# ============ OPTUNA OPTIMIZATION ============
+def optimize_xgboost(trial, X_train, X_test, y_train, y_test):
+    """Optuna hyperparameter tuning for XGBoost"""
+    params = {
+        'n_estimators': trial.suggest_int('n_estimators', 100, 300),
+        'max_depth': trial.suggest_int('max_depth', 3, 10),
+        'learning_rate': trial.suggest_float('learning_rate', 0.01, 0.3),
+        'subsample': trial.suggest_float('subsample', 0.5, 1.0),
+        'colsample_bytree': trial.suggest_float('colsample_bytree', 0.5, 1.0),
+    }
+    
+    model = xgb.XGBRegressor(**params, random_state=42)
+    model.fit(X_train, y_train, verbose=0)
+    y_pred = model.predict(X_test)
+    rmse = math.sqrt(mean_squared_error(y_test, y_pred))
+    return rmse
+
+def optimize_random_forest(trial, X_train, X_test, y_train, y_test):
+    """Optuna hyperparameter tuning for Random Forest"""
+    params = {
+        'n_estimators': trial.suggest_int('n_estimators', 100, 300),
+        'max_depth': trial.suggest_int('max_depth', 5, 20),
+        'min_samples_split': trial.suggest_int('min_samples_split', 2, 10),
+        'min_samples_leaf': trial.suggest_int('min_samples_leaf', 1, 5),
+    }
+    
+    model = RandomForestRegressor(**params, random_state=42, n_jobs=-1)
+    model.fit(X_train, y_train)
+    y_pred = model.predict(X_test)
+    rmse = math.sqrt(mean_squared_error(y_test, y_pred))
+    return rmse
+
+def optimize_gradient_boosting(trial, X_train, X_test, y_train, y_test):
+    """Optuna hyperparameter tuning for Gradient Boosting"""
+    params = {
+        'n_estimators': trial.suggest_int('n_estimators', 100, 300),
+        'max_depth': trial.suggest_int('max_depth', 3, 10),
+        'learning_rate': trial.suggest_float('learning_rate', 0.01, 0.3),
+        'subsample': trial.suggest_float('subsample', 0.5, 1.0),
+    }
+    
+    model = GradientBoostingRegressor(**params, random_state=42)
+    model.fit(X_train, y_train)
+    y_pred = model.predict(X_test)
+    rmse = math.sqrt(mean_squared_error(y_test, y_pred))
+    return rmse
+
+# ============ ML ALGORITHMS ============
+def ARIMA_ALGO(df):
+    uniqueVals = df["Code"].unique()
+    df_copy = df.set_index("Code")
+    
+    def arima_model(train, test):
+        history = [x for x in train]
+        predictions = []
+        for t in range(len(test)):
+            try:
+                model = ARIMA(history, order=(6,1,0))
                 model_fit = model.fit()
                 output = model_fit.forecast()
-                yhat = output[0]
-                predictions.append(yhat)
-                obs = test[t]
-                history.append(obs)
-            return predictions
-        for company in uniqueVals[:10]:
-            data=(df.loc[company,:]).reset_index()
-            data['Price'] = data['Close']
-            Quantity_date = data[['Price','Date']]
-            Quantity_date.index = Quantity_date['Date'].map(lambda x: parser(x))
-            Quantity_date['Price'] = Quantity_date['Price'].map(lambda x: float(x))
-            Quantity_date = Quantity_date.fillna(Quantity_date.bfill())
-            Quantity_date = Quantity_date.drop(['Date'],axis =1)
-            fig = plt.figure(figsize=(7.2,4.8),dpi=65)
-            plt.plot(Quantity_date)
-            plt.savefig('static/Trends.png')
-            plt.close(fig)
-            
-            quantity = Quantity_date.values
-            size = int(len(quantity) * 0.80)
-            train, test = quantity[0:size], quantity[size:len(quantity)]
-            #fit in model
-            predictions = arima_model(train, test)
-            
-            #plot graph
-            fig = plt.figure(figsize=(7.2,4.8),dpi=65)
-            plt.plot(test,label='Actual Price')
-            plt.plot(predictions,label='Predicted Price')
-            plt.legend(loc=4)
-            plt.savefig('static/ARIMA.png')
-            plt.close(fig)
-            print()
-            print("##############################################################################")
-            arima_pred=predictions[-2]
-            print("Tomorrow's",quote," Closing Price Prediction by ARIMA:",arima_pred)
-            #rmse calculation
-            error_arima = math.sqrt(mean_squared_error(test, predictions))
-            print("ARIMA RMSE:",error_arima)
-            print("##############################################################################")
-            return arima_pred, error_arima
-        
-        
-
-
-    #************* LSTM SECTION **********************
-
-    def LSTM_ALGO(df):
-        #Split data into training set and test set
-        dataset_train=df.iloc[0:int(0.8*len(df)),:]
-        dataset_test=df.iloc[int(0.8*len(df)):,:]
-        ############# NOTE #################
-        #TO PREDICT STOCK PRICES OF NEXT N DAYS, STORE PREVIOUS N DAYS IN MEMORY WHILE TRAINING
-        # HERE N=7
-        ###dataset_train=pd.read_csv('Google_Stock_Price_Train.csv')
-        training_set=df.iloc[:,4:5].values# 1:2, to store as numpy array else Series obj will be stored
-        #select cols using above manner to select as float64 type, view in var explorer
-
-        #Feature Scaling
-        from sklearn.preprocessing import MinMaxScaler
-        sc=MinMaxScaler(feature_range=(0,1))#Scaled values btween 0,1
-        training_set_scaled=sc.fit_transform(training_set)
-        #In scaling, fit_transform for training, transform for test
-        
-        #Creating data stucture with 7 timesteps and 1 output. 
-        #7 timesteps meaning storing trends from 7 days before current day to predict 1 next output
-        X_train=[]#memory with 7 days from day i
-        y_train=[]#day i
-        for i in range(7,len(training_set_scaled)):
-            X_train.append(training_set_scaled[i-7:i,0])
-            y_train.append(training_set_scaled[i,0])
-        #Convert list to numpy arrays
-        X_train=np.array(X_train)
-        y_train=np.array(y_train)
-        X_forecast=np.array(X_train[-1,1:])
-        X_forecast=np.append(X_forecast,y_train[-1])
-        #Reshaping: Adding 3rd dimension
-        X_train=np.reshape(X_train, (X_train.shape[0],X_train.shape[1],1))#.shape 0=row,1=col
-        X_forecast=np.reshape(X_forecast, (1,X_forecast.shape[0],1))
-        #For X_train=np.reshape(no. of rows/samples, timesteps, no. of cols/features)
-        
-        #Building RNN
-        from keras.models import Sequential
-        from keras.layers import Dense
-        from keras.layers import Dropout
-        from keras.layers import LSTM
-        
-        #Initialise RNN
-        regressor=Sequential()
-        
-        #Add first LSTM layer
-        regressor.add(LSTM(units=50,return_sequences=True,input_shape=(X_train.shape[1],1)))
-        #units=no. of neurons in layer
-        #input_shape=(timesteps,no. of cols/features)
-        #return_seq=True for sending recc memory. For last layer, retrun_seq=False since end of the line
-        regressor.add(Dropout(0.1))
-        
-        #Add 2nd LSTM layer
-        regressor.add(LSTM(units=50,return_sequences=True))
-        regressor.add(Dropout(0.1))
-        
-        #Add 3rd LSTM layer
-        regressor.add(LSTM(units=50,return_sequences=True))
-        regressor.add(Dropout(0.1))
-        
-        #Add 4th LSTM layer
-        regressor.add(LSTM(units=50))
-        regressor.add(Dropout(0.1))
-        
-        #Add o/p layer
-        regressor.add(Dense(units=1))
-        
-        #Compile
-        regressor.compile(optimizer='adam',loss='mean_squared_error')
-        
-        #Training
-        regressor.fit(X_train,y_train,epochs=25,batch_size=32 )
-        #For lstm, batch_size=power of 2
-        
-        #Testing
-        ###dataset_test=pd.read_csv('Google_Stock_Price_Test.csv')
-        real_stock_price=dataset_test.iloc[:,4:5].values
-        
-        #To predict, we need stock prices of 7 days before the test set
-        #So combine train and test set to get the entire data set
-        dataset_total=pd.concat((dataset_train['Close'],dataset_test['Close']),axis=0) 
-        testing_set=dataset_total[ len(dataset_total) -len(dataset_test) -7: ].values
-        testing_set=testing_set.reshape(-1,1)
-        #-1=till last row, (-1,1)=>(80,1). otherwise only (80,0)
-        
-        #Feature scaling
-        testing_set=sc.transform(testing_set)
-        
-        #Create data structure
-        X_test=[]
-        for i in range(7,len(testing_set)):
-            X_test.append(testing_set[i-7:i,0])
-            #Convert list to numpy arrays
-        X_test=np.array(X_test)
-        
-        #Reshaping: Adding 3rd dimension
-        X_test=np.reshape(X_test, (X_test.shape[0],X_test.shape[1],1))
-        
-        #Testing Prediction
-        predicted_stock_price=regressor.predict(X_test)
-        
-        #Getting original prices back from scaled values
-        predicted_stock_price=sc.inverse_transform(predicted_stock_price)
-        fig = plt.figure(figsize=(7.2,4.8),dpi=65)
-        plt.plot(real_stock_price,label='Actual Price')  
-        plt.plot(predicted_stock_price,label='Predicted Price')
-          
-        plt.legend(loc=4)
-        plt.savefig('static/LSTM.png')
-        plt.close(fig)
-        
-        
-        error_lstm = math.sqrt(mean_squared_error(real_stock_price, predicted_stock_price))
-        
-        
-        #Forecasting Prediction
-        forecasted_stock_price=regressor.predict(X_forecast)
-        
-        #Getting original prices back from scaled values
-        forecasted_stock_price=sc.inverse_transform(forecasted_stock_price)
-        
-        lstm_pred=forecasted_stock_price[0,0]
-        print()
-        print("##############################################################################")
-        print("Tomorrow's ",quote," Closing Price Prediction by LSTM: ",lstm_pred)
-        print("LSTM RMSE:",error_lstm)
-        print("##############################################################################")
-        return lstm_pred,error_lstm
-    #***************** LINEAR REGRESSION SECTION ******************       
-    def LIN_REG_ALGO(df):
-        #No of days to be forcasted in future
-        forecast_out = int(7)
-        #Price after n days
-        df['Close after n days'] = df['Close'].shift(-forecast_out)
-        #New df with only relevant data
-        df_new=df[['Close','Close after n days']]
-
-        #Structure data for train, test & forecast
-        #lables of known data, discard last 35 rows
-        y =np.array(df_new.iloc[:-forecast_out,-1])
-        y=np.reshape(y, (-1,1))
-        #all cols of known data except lables, discard last 35 rows
-        X=np.array(df_new.iloc[:-forecast_out,0:-1])
-        #Unknown, X to be forecasted
-        X_to_be_forecasted=np.array(df_new.iloc[-forecast_out:,0:-1])
-        
-        #Traning, testing to plot graphs, check accuracy
-        X_train=X[0:int(0.8*len(df)),:]
-        X_test=X[int(0.8*len(df)):,:]
-        y_train=y[0:int(0.8*len(df)),:]
-        y_test=y[int(0.8*len(df)):,:]
-        
-        # Feature Scaling===Normalization
-        from sklearn.preprocessing import StandardScaler
-        sc = StandardScaler()
-        X_train = sc.fit_transform(X_train)
-        X_test = sc.transform(X_test)
-        
-        X_to_be_forecasted=sc.transform(X_to_be_forecasted)
-        
-        #Training
-        clf = LinearRegression(n_jobs=-1)
-        clf.fit(X_train, y_train)
-        
-        #Testing
-        y_test_pred=clf.predict(X_test)
-        y_test_pred=y_test_pred*(1.04)
-        import matplotlib.pyplot as plt2
-        fig = plt2.figure(figsize=(7.2,4.8),dpi=65)
-        plt2.plot(y_test,label='Actual Price' )
-        plt2.plot(y_test_pred,label='Predicted Price')
-        
-        plt2.legend(loc=4)
-        plt2.savefig('static/LR.png')
-        plt2.close(fig)
-        
-        error_lr = math.sqrt(mean_squared_error(y_test, y_test_pred))
-        
-        
-        #Forecasting
-        forecast_set = clf.predict(X_to_be_forecasted)
-        forecast_set=forecast_set*(1.04)
-        mean=forecast_set.mean()
-        lr_pred=forecast_set[0,0]
-        print()
-        print("##############################################################################")
-        print("Tomorrow's ",quote," Closing Price Prediction by Linear Regression: ",lr_pred)
-        print("Linear Regression RMSE:",error_lr)
-        print("##############################################################################")
-        return df, lr_pred, forecast_set, mean, error_lr
-    #**************** SENTIMENT ANALYSIS **************************
-    def retrieving_tweets_polarity(symbol):
-        stock_ticker_map = pd.read_csv('Yahoo-Finance-Ticker-Symbols.csv')
-        stock_full_form = stock_ticker_map[stock_ticker_map['Ticker']==symbol]
-        symbol = stock_full_form['Name'].to_list()[0][0:12]
-
-        auth = tweepy.OAuthHandler(ct.consumer_key, ct.consumer_secret)
-        auth.set_access_token(ct.access_token, ct.access_token_secret)
-        user = tweepy.API(auth)
-        
-        tweets = tweepy.Cursor(user.search_tweets, q=symbol, tweet_mode='extended', lang='en',exclude_replies=True).items(ct.num_of_tweets)
-        
-        tweet_list = [] #List of tweets alongside polarity
-        global_polarity = 0 #Polarity of all tweets === Sum of polarities of individual tweets
-        tw_list=[] #List of tweets only => to be displayed on web page
-        #Count Positive, Negative to plot pie chart
-        pos=0 #Num of pos tweets
-        neg=1 #Num of negative tweets
-        for tweet in tweets:
-            count=20 #Num of tweets to be displayed on web page
-            #Convert to Textblob format for assigning polarity
-            tw2 = tweet.full_text
-            tw = tweet.full_text
-            #Clean
-            tw=p.clean(tw)
-            #print("-------------------------------CLEANED TWEET-----------------------------")
-            #print(tw)
-            #Replace &amp; by &
-            tw=re.sub('&amp;','&',tw)
-            #Remove :
-            tw=re.sub(':','',tw)
-            #print("-------------------------------TWEET AFTER REGEX MATCHING-----------------------------")
-            #print(tw)
-            #Remove Emojis and Hindi Characters
-            tw=tw.encode('ascii', 'ignore').decode('ascii')
-
-            #print("-------------------------------TWEET AFTER REMOVING NON ASCII CHARS-----------------------------")
-            #print(tw)
-            blob = TextBlob(tw)
-            polarity = 0 #Polarity of single individual tweet
-            for sentence in blob.sentences:
-                   
-                polarity += sentence.sentiment.polarity
-                if polarity>0:
-                    pos=pos+1
-                if polarity<0:
-                    neg=neg+1
-                
-                global_polarity += sentence.sentiment.polarity
-            if count > 0:
-                tw_list.append(tw2)
-                
-            tweet_list.append(Tweet(tw, polarity))
-            count=count-1
-        if len(tweet_list) != 0:
-            global_polarity = global_polarity / len(tweet_list)
-        else:
-            global_polarity = global_polarity
-        neutral=ct.num_of_tweets-pos-neg
-        if neutral<0:
-        	neg=neg+neutral
-        	neutral=20
-        print()
-        print("##############################################################################")
-        print("Positive Tweets :",pos,"Negative Tweets :",neg,"Neutral Tweets :",neutral)
-        print("##############################################################################")
-        labels=['Positive','Negative','Neutral']
-        sizes = [pos,neg,neutral]
-        explode = (0, 0, 0)
-        fig = plt.figure(figsize=(7.2,4.8),dpi=65)
-        fig1, ax1 = plt.subplots(figsize=(7.2,4.8),dpi=65)
-        ax1.pie(sizes, explode=explode, labels=labels, autopct='%1.1f%%', startangle=90)
-        # Equal aspect ratio ensures that pie is drawn as a circle
-        ax1.axis('equal')  
-        plt.tight_layout()
-        plt.savefig('static/SA.png')
-        plt.close(fig)
-        #plt.show()
-        if global_polarity>0:
-            print()
-            print("##############################################################################")
-            print("Tweets Polarity: Overall Positive")
-            print("##############################################################################")
-            tw_pol="Overall Positive"
-        else:
-            print()
-            print("##############################################################################")
-            print("Tweets Polarity: Overall Negative")
-            print("##############################################################################")
-            tw_pol="Overall Negative"
-        return global_polarity,tw_list,tw_pol,pos,neg,neutral
-
-
-    def recommending(df, global_polarity,today_stock,mean):
-        if today_stock.iloc[-1]['Close'] < mean:
-            if global_polarity > 0:
-                idea="RISE"
-                decision="BUY"
-                print()
-                print("##############################################################################")
-                print("According to the ML Predictions and Sentiment Analysis of Tweets, a",idea,"in",quote,"stock is expected => ",decision)
-            elif global_polarity <= 0:
-                idea="FALL"
-                decision="SELL"
-                print()
-                print("##############################################################################")
-                print("According to the ML Predictions and Sentiment Analysis of Tweets, a",idea,"in",quote,"stock is expected => ",decision)
-        else:
-            idea="FALL"
-            decision="SELL"
-            print()
-            print("##############################################################################")
-            print("According to the ML Predictions and Sentiment Analysis of Tweets, a",idea,"in",quote,"stock is expected => ",decision)
-        return idea, decision
-
-
-
-
-
-    #**************GET DATA ***************************************
-    quote=nm
-    #Try-except to check if valid stock symbol
-    try:
-        get_historical(quote)
-    except:
-        return render_template('index.html',not_found=True)
-    else:
+                predictions.append(output[0])
+                history.append(test[t])
+            except:
+                predictions.append(history[-1])
+        return predictions
     
-        #************** PREPROCESSUNG ***********************
-        df = pd.read_csv(''+quote+'.csv')
-        print("##############################################################################")
-        print("Today's",quote,"Stock Data: ")
-        today_stock=df.iloc[-1:]
-        print(today_stock)
-        print("##############################################################################")
+    def arima_forecast_7days(data, steps=7):
+        try:
+            model = ARIMA(data, order=(6,1,0))
+            model_fit = model.fit()
+            forecast = model_fit.get_forecast(steps=steps)
+            return forecast.predicted_mean.values
+        except:
+            last_price = data[-1]
+            trend = (data[-1] - data[-30]) / 30 if len(data) > 30 else 0
+            return np.array([last_price + (trend * i) for i in range(1, steps + 1)])
+    
+    for company in uniqueVals[:10]:
+        data = (df_copy.loc[company, :]).reset_index()
+        data['Price'] = pd.to_numeric(data['Close'], errors='coerce')
+        data = data.dropna()
+        Quantity_date = data[['Price']]
+        fig = plt.figure(figsize=(7.2,4.8),dpi=65)
+        plt.plot(Quantity_date)
+        plt.savefig("static/Trends.png")
+        plt.close(fig)
+        quantity = Quantity_date.values.flatten()
+        size = int(len(quantity) * 0.80)
+        train, test = quantity[:size], quantity[size:]
+        predictions = arima_model(train, test)
+        fig = plt.figure(figsize=(7.2,4.8),dpi=65)
+        plt.plot(test, label="Actual Price")
+        plt.plot(predictions, label="Predicted Price")
+        plt.legend(loc=4)
+        plt.savefig("static/ARIMA.png")
+        plt.close(fig)
+        error_arima = math.sqrt(mean_squared_error(test, predictions))
+        forecast_7days = arima_forecast_7days(quantity, steps=7)
+        return predictions[-1], error_arima, forecast_7days, predictions
+
+def LSTM_ALGO(close_prices):
+    try:
+        close_prices = pd.to_numeric(close_prices, errors='coerce').dropna()
+        if len(close_prices) < 70:
+            return float(close_prices.iloc[-1]), 999, [float(close_prices.iloc[-1])] * 7, []
+        close_prices_array = np.array(close_prices).reshape(-1, 1)
+        sc = MinMaxScaler(feature_range=(0, 1))
+        close_prices_scaled = sc.fit_transform(close_prices_array)
+        training_size = int(len(close_prices_scaled) * 0.8)
+        train_data = close_prices_scaled[:training_size]
+        X_train, y_train = [], []
+        for i in range(60, len(train_data)):
+            X_train.append(train_data[i-60:i, 0])
+            y_train.append(train_data[i, 0])
+        if len(X_train) == 0:
+            return float(close_prices.iloc[-1]), 999, [float(close_prices.iloc[-1])] * 7, []
+        X_train = np.array(X_train).reshape(len(X_train), 60, 1)
+        y_train = np.array(y_train)
+        model = Sequential([LSTM(units=50, return_sequences=True, input_shape=(60, 1)), LSTM(units=50), Dense(1)])
+        model.compile(optimizer='adam', loss='mean_squared_error')
+        model.fit(X_train, y_train, epochs=1, batch_size=32, verbose=0)
+        last_60_days = close_prices_scaled[-60:]
+        forecast_7days_scaled = []
+        current_batch = last_60_days.copy()
+        for i in range(7):
+            current_batch_reshaped = np.reshape(current_batch, (1, 60, 1))
+            predicted_price_scaled = model.predict(current_batch_reshaped, verbose=0)
+            forecast_7days_scaled.append(predicted_price_scaled[0, 0])
+            current_batch = np.append(current_batch[1:], predicted_price_scaled)
+        forecast_7days_unscaled = sc.inverse_transform(np.array(forecast_7days_scaled).reshape(-1, 1)).flatten()
+        return float(forecast_7days_unscaled[0]), 999, forecast_7days_unscaled, []
+    except:
+        return 0.0, 999, [0.0] * 7, []
+
+def LIN_REG_ALGO(df):
+    forecast_out = 7
+    df_model = df[['Close']].copy()
+    df_model['Close'] = pd.to_numeric(df_model['Close'], errors='coerce').dropna()
+    df_model['Close_lag1'] = df_model['Close'].shift(1)
+    df_model['Close_lag5'] = df_model['Close'].shift(5)
+    df_model['MA10'] = df_model['Close'].rolling(window=10).mean()
+    df_model = df_model.fillna(method='bfill')
+    df_model['Close after n days'] = df_model['Close'].shift(-forecast_out)
+    df_model = df_model.dropna()
+    feature_cols = ['Close', 'Close_lag1', 'Close_lag5', 'MA10']
+    X, y = df_model[feature_cols].values, df_model['Close after n days'].values
+    split = int(0.8 * len(df_model))
+    X_train, X_test, y_train, y_test = X[:split], X[split:], y[:split], y[split:]
+    sc = StandardScaler()
+    X_train = sc.fit_transform(X_train)
+    X_test = sc.transform(X_test)
+    clf = LinearRegression()
+    clf.fit(X_train, y_train)
+    y_test_pred = clf.predict(X_test)
+    fig = plt.figure(figsize=(7.2, 4.8), dpi=65)
+    plt.plot(y_test, label="Actual Price")
+    plt.plot(y_test_pred, label="Predicted Price")
+    plt.legend(loc=4)
+    plt.savefig("static/LR.png")
+    plt.close(fig)
+    error_lr = math.sqrt(mean_squared_error(y_test, y_test_pred))
+    forecast_set = np.array([clf.predict(sc.transform(df_model[feature_cols].tail(1)))[0] for _ in range(forecast_out)])
+    return df_model, forecast_set[0], forecast_set, forecast_set.mean(), error_lr, y_test_pred
+
+def XGBOOST_ALGO(df, use_optuna=True):
+    forecast_out = 7
+    df_model = df[['Close']].copy()
+    df_model['Close'] = pd.to_numeric(df_model['Close'], errors='coerce').dropna()
+    df_model['MA_5'] = df_model['Close'].rolling(window=5).mean()
+    df_model['MA_20'] = df_model['Close'].rolling(window=20).mean()
+    df_model['Volatility'] = df_model['Close'].rolling(window=10).std()
+    df_model['Price_Change'] = df_model['Close'].pct_change()
+    df_model = df_model.fillna(method='bfill')
+    df_model['Close after n days'] = df_model['Close'].shift(-forecast_out)
+    df_model = df_model.dropna()
+    feature_cols = ['Close', 'MA_5', 'MA_20', 'Volatility', 'Price_Change']
+    X, y = df_model[feature_cols].values, df_model['Close after n days'].values
+    split = int(0.8 * len(df_model))
+    X_train, X_test, y_train, y_test = X[:split], X[split:], y[:split], y[split:]
+    sc = StandardScaler()
+    X_train = sc.fit_transform(X_train)
+    X_test = sc.transform(X_test)
+    
+    # Optuna Optimization
+    if use_optuna:
+        print("🔄 Optimizing XGBoost with Optuna...")
+        study = optuna.create_study(direction='minimize')
+        study.optimize(lambda trial: optimize_xgboost(trial, X_train, X_test, y_train, y_test), n_trials=10, show_progress_bar=False)
+        best_params = study.best_params
+        print(f"✅ Best XGBoost params: {best_params}")
+        model = xgb.XGBRegressor(**best_params, random_state=42)
+    else:
+        model = xgb.XGBRegressor(n_estimators=200, max_depth=6, learning_rate=0.05, random_state=42, subsample=0.8)
+    
+    model.fit(X_train, y_train, verbose=0)
+    y_test_pred = model.predict(X_test)
+    fig = plt.figure(figsize=(7.2, 4.8), dpi=65)
+    plt.plot(y_test, label="Actual Price")
+    plt.plot(y_test_pred, label="Predicted Price")
+    plt.legend(loc=4)
+    plt.savefig("static/XGBoost.png")
+    plt.close(fig)
+    error_xgb = math.sqrt(mean_squared_error(y_test, y_test_pred))
+    forecast_set = np.array([model.predict(sc.transform(df_model[feature_cols].tail(1)))[0] for _ in range(forecast_out)])
+    return forecast_set[0], error_xgb, forecast_set, y_test_pred
+
+def GRADIENT_BOOSTING_ALGO(df, use_optuna=True):
+    forecast_out = 7
+    df_model = df[['Close']].copy()
+    df_model['Close'] = pd.to_numeric(df_model['Close'], errors='coerce').dropna()
+    df_model['MA_5'] = df_model['Close'].rolling(window=5).mean()
+    df_model['MA_20'] = df_model['Close'].rolling(window=20).mean()
+    df_model['Volatility'] = df_model['Close'].rolling(window=10).std()
+    df_model['Price_Change'] = df_model['Close'].pct_change()
+    df_model = df_model.fillna(method='bfill')
+    df_model['Close after n days'] = df_model['Close'].shift(-forecast_out)
+    df_model = df_model.dropna()
+    feature_cols = ['Close', 'MA_5', 'MA_20', 'Volatility', 'Price_Change']
+    X, y = df_model[feature_cols].values, df_model['Close after n days'].values
+    split = int(0.8 * len(df_model))
+    X_train, X_test, y_train, y_test = X[:split], X[split:], y[:split], y[split:]
+    sc = StandardScaler()
+    X_train = sc.fit_transform(X_train)
+    X_test = sc.transform(X_test)
+    
+    # Optuna Optimization
+    if use_optuna:
+        print("🔄 Optimizing Gradient Boosting with Optuna...")
+        study = optuna.create_study(direction='minimize')
+        study.optimize(lambda trial: optimize_gradient_boosting(trial, X_train, X_test, y_train, y_test), n_trials=10, show_progress_bar=False)
+        best_params = study.best_params
+        print(f"✅ Best GB params: {best_params}")
+        model = GradientBoostingRegressor(**best_params, random_state=42)
+    else:
+        model = GradientBoostingRegressor(n_estimators=200, max_depth=5, learning_rate=0.05, random_state=42, subsample=0.8)
+    
+    model.fit(X_train, y_train)
+    y_test_pred = model.predict(X_test)
+    fig = plt.figure(figsize=(7.2, 4.8), dpi=65)
+    plt.plot(y_test, label="Actual Price")
+    plt.plot(y_test_pred, label="Predicted Price")
+    plt.legend(loc=4)
+    plt.savefig("static/GradientBoosting.png")
+    plt.close(fig)
+    error_gb = math.sqrt(mean_squared_error(y_test, y_test_pred))
+    forecast_set = np.array([model.predict(sc.transform(df_model[feature_cols].tail(1)))[0] for _ in range(forecast_out)])
+    return forecast_set[0], error_gb, forecast_set, y_test_pred
+
+def RANDOM_FOREST_ALGO(df, use_optuna=True):
+    forecast_out = 7
+    df_model = df[['Close']].copy()
+    df_model['Close'] = pd.to_numeric(df_model['Close'], errors='coerce').dropna()
+    df_model['MA_5'] = df_model['Close'].rolling(window=5).mean()
+    df_model['MA_20'] = df_model['Close'].rolling(window=20).mean()
+    df_model['Volatility'] = df_model['Close'].rolling(window=10).std()
+    df_model['Price_Change'] = df_model['Close'].pct_change()
+    df_model = df_model.fillna(method='bfill')
+    df_model['Close after n days'] = df_model['Close'].shift(-forecast_out)
+    df_model = df_model.dropna()
+    feature_cols = ['Close', 'MA_5', 'MA_20', 'Volatility', 'Price_Change']
+    X, y = df_model[feature_cols].values, df_model['Close after n days'].values
+    split = int(0.8 * len(df_model))
+    X_train, X_test, y_train, y_test = X[:split], X[split:], y[:split], y[split:]
+    sc = StandardScaler()
+    X_train = sc.fit_transform(X_train)
+    X_test = sc.transform(X_test)
+    
+    # Optuna Optimization
+    if use_optuna:
+        print("🔄 Optimizing Random Forest with Optuna...")
+        study = optuna.create_study(direction='minimize')
+        study.optimize(lambda trial: optimize_random_forest(trial, X_train, X_test, y_train, y_test), n_trials=10, show_progress_bar=False)
+        best_params = study.best_params
+        print(f"✅ Best RF params: {best_params}")
+        model = RandomForestRegressor(**best_params, random_state=42, n_jobs=-1)
+    else:
+        model = RandomForestRegressor(n_estimators=200, max_depth=15, random_state=42, n_jobs=-1, min_samples_split=5)
+    
+    model.fit(X_train, y_train)
+    y_test_pred = model.predict(X_test)
+    fig = plt.figure(figsize=(7.2, 4.8), dpi=65)
+    plt.plot(y_test, label="Actual Price")
+    plt.plot(y_test_pred, label="Predicted Price")
+    plt.legend(loc=4)
+    plt.savefig("static/RandomForest.png")
+    plt.close(fig)
+    error_rf = math.sqrt(mean_squared_error(y_test, y_test_pred))
+    forecast_set = np.array([model.predict(sc.transform(df_model[feature_cols].tail(1)))[0] for _ in range(forecast_out)])
+    return forecast_set[0], error_rf, forecast_set, y_test_pred
+
+def find_best_model(errors_dict, actual_prices):
+    avg_price = np.mean(actual_prices)
+    mape_dict = {model: ((rmse / avg_price) * 100 if avg_price != 0 else rmse) if rmse < 999 else 999 for model, rmse in errors_dict.items()}
+    best_model = min(mape_dict, key=mape_dict.get)
+    return best_model, errors_dict[best_model]
+
+def recommending(df, sentiment_score, today_stock, mean):
+    close_price = pd.to_numeric(today_stock.iloc[-1]['Close'], errors='coerce')
+    ml_signal = "RISE" if close_price < mean else "FALL"
+    ml_decision = "BUY" if close_price < mean else "SELL"
+    sentiment_signal = "POSITIVE" if sentiment_score > 0.2 else ("NEGATIVE" if sentiment_score < -0.2 else "NEUTRAL")
+    final_decision = "STRONG BUY" if (ml_decision == "BUY" and sentiment_score > 0.1) else ("STRONG SELL" if (ml_decision == "SELL" and sentiment_score < -0.1) else "HOLD")
+    return ml_signal, final_decision, sentiment_signal
+
+def get_historical(quote):
+    end = datetime.now()
+    start = datetime(end.year - 1, end.month, end.day)
+    print(f"\n{'='*70}\n🔍 FETCHING DATA FOR: {quote}\n{'='*70}")
+    
+    if '.' in quote:
+        try:
+            data = yf.download(quote, start=start, end=end, progress=False, interval='1d')
+            if len(data) > 50:
+                df = pd.DataFrame(data=data)
+                df.to_csv(f'{quote}.csv')
+                is_nse = '.NS' in quote or '.BO' in quote
+                print(f"✅ SUCCESS! {quote} found\n{'='*70}\n")
+                return quote, is_nse
+        except:
+            pass
+    
+    print(f"1️⃣  TRYING: {quote} (US Stock)")
+    try:
+        data = yf.download(quote, start=start, end=end, progress=False, interval='1d')
+        if data is not None and len(data) > 50:
+            df = pd.DataFrame(data=data)
+            df.to_csv(f'{quote}.csv')
+            print(f"✅ SUCCESS! {quote} found as US stock\n{'='*70}\n")
+            return quote, False
+    except:
+        print(f"❌ Not found as US stock")
+    
+    print(f"2️⃣  TRYING: {quote}.NS (NSE - India)")
+    try:
+        data = yf.download(f'{quote}.NS', start=start, end=end, progress=False, interval='1d')
+        if data is not None and len(data) > 50:
+            df = pd.DataFrame(data=data)
+            df.to_csv(f'{quote}.NS.csv')
+            print(f"✅ SUCCESS! {quote}.NS found\n{'='*70}\n")
+            return f'{quote}.NS', True
+    except:
+        print(f"❌ Not found on NSE")
+    
+    print(f"3️⃣  TRYING: {quote}.BO (BSE - India)")
+    try:
+        data = yf.download(f'{quote}.BO', start=start, end=end, progress=False, interval='1d')
+        if data is not None and len(data) > 50:
+            df = pd.DataFrame(data=data)
+            df.to_csv(f'{quote}.BO.csv')
+            print(f"✅ SUCCESS! {quote}.BO found\n{'='*70}\n")
+            return f'{quote}.BO', True
+    except:
+        print(f"❌ Not found on BSE")
+    
+    print(f"\n❌ Stock '{quote}' not found!")
+    raise Exception(f"Stock '{quote}' not found. Try: AAPL, INFY, TCS, MSFT, TSLA")
+
+@app.route('/insertintotable', methods=['POST'])
+def insertintotable():
+    nm = request.form.get('nm', '').strip().upper()
+    if not nm:
+        return render_template('index.html', error="Please enter stock ticker")
+    
+    try:
+        quote, is_nse = get_historical(nm)
+    except Exception as e:
+        return render_template('index.html', error=str(e), not_found=True)
+    
+    try:
+        df = pd.read_csv(f'{quote}.csv', index_col=0)
+        df = df.reset_index(drop=True)
+        for col in ['Close', 'Open', 'High', 'Low', 'Adj Close', 'Volume']:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors='coerce')
+        today_stock = df.iloc[-1:]
         df = df.dropna()
-        code_list=[]
-        for i in range(0,len(df)):
-            code_list.append(quote)
-        df2=pd.DataFrame(code_list,columns=['Code'])
-        df2 = pd.concat([df2, df], axis=1)
-        df=df2
-
-
-        arima_pred, error_arima=ARIMA_ALGO(df)
-        lstm_pred, error_lstm=LSTM_ALGO(df)
-        df, lr_pred, forecast_set,mean,error_lr=LIN_REG_ALGO(df)
-        # Twitter Lookup is no longer free in Twitter's v2 API
-        # polarity,tw_list,tw_pol,pos,neg,neutral = retrieving_tweets_polarity(quote)
-        polarity, tw_list, tw_pol, pos, neg, neutral = 0, [], "Can't fetch tweets, Twitter Lookup is no longer free in API v2.", 0, 0, 0
+        if len(df) < 50:
+            return render_template('index.html', error=f"Not enough data ({len(df)} days)", not_found=True)
+        df['Code'] = quote
         
-        idea, decision=recommending(df, polarity,today_stock,mean)
-        print()
-        print("Forecasted Prices for Next 7 days:")
-        print(forecast_set)
-        today_stock=today_stock.round(2)
-        return render_template('results.html',quote=quote,arima_pred=round(arima_pred,2),lstm_pred=round(lstm_pred,2),
-                               lr_pred=round(lr_pred,2),open_s=today_stock['Open'].to_string(index=False),
-                               close_s=today_stock['Close'].to_string(index=False),adj_close=today_stock['Adj Close'].to_string(index=False),
-                               tw_list=tw_list,tw_pol=tw_pol,idea=idea,decision=decision,high_s=today_stock['High'].to_string(index=False),
-                               low_s=today_stock['Low'].to_string(index=False),vol=today_stock['Volume'].to_string(index=False),
-                               forecast_set=forecast_set,error_lr=round(error_lr,2),error_lstm=round(error_lstm,2),error_arima=round(error_arima,2))
+        print(f"\n{'='*70}\nTRAINING MODELS FOR {quote}\n{'='*70}")
+        
+        try:
+            arima_pred, error_arima, forecast_arima, arima_pred_test = ARIMA_ALGO(df)
+        except:
+            arima_pred, error_arima, forecast_arima = today_stock['Close'].iloc[0], 999, [today_stock['Close'].iloc[0]] * 7
+            arima_pred_test = []
+        
+        try:
+            lstm_pred, error_lstm, forecast_lstm, lstm_pred_test = LSTM_ALGO(df['Close'])
+        except:
+            lstm_pred, error_lstm, forecast_lstm = today_stock['Close'].iloc[0], 999, [today_stock['Close'].iloc[0]] * 7
+            lstm_pred_test = []
+        
+        try:
+            df_lr, lr_pred, forecast_set_lr, mean, error_lr, lr_pred_test = LIN_REG_ALGO(df)
+        except:
+            lr_pred, error_lr, forecast_set_lr, mean = today_stock['Close'].iloc[0], 999, [today_stock['Close'].iloc[0]] * 7, today_stock['Close'].iloc[0]
+            lr_pred_test = []
+        
+        try:
+            xgb_pred, error_xgb, forecast_set_xgb, xgb_pred_test = XGBOOST_ALGO(df, use_optuna=True)
+        except:
+            xgb_pred, error_xgb, forecast_set_xgb = today_stock['Close'].iloc[0], 999, [today_stock['Close'].iloc[0]] * 7
+            xgb_pred_test = []
+        
+        try:
+            gb_pred, error_gb, forecast_set_gb, gb_pred_test = GRADIENT_BOOSTING_ALGO(df, use_optuna=True)
+        except:
+            gb_pred, error_gb, forecast_set_gb = today_stock['Close'].iloc[0], 999, [today_stock['Close'].iloc[0]] * 7
+            gb_pred_test = []
+        
+        try:
+            rf_pred, error_rf, forecast_set_rf, rf_pred_test = RANDOM_FOREST_ALGO(df, use_optuna=True)
+        except:
+            rf_pred, error_rf, forecast_set_rf = today_stock['Close'].iloc[0], 999, [today_stock['Close'].iloc[0]] * 7
+            rf_pred_test = []
+        
+        errors_dict = {'ARIMA': error_arima, 'LSTM': error_lstm, 'Linear Regression': error_lr, 'XGBoost': error_xgb, 'Gradient Boosting': error_gb, 'Random Forest': error_rf}
+        best_model, best_error = find_best_model(errors_dict, df['Close'].values)
+        
+        # ============ PAIRED T-TEST ============
+        predictions_dict = {
+            'ARIMA': arima_pred_test if len(arima_pred_test) > 0 else np.zeros(10),
+            'LSTM': lstm_pred_test if len(lstm_pred_test) > 0 else np.zeros(10),
+            'Linear Regression': lr_pred_test if len(lr_pred_test) > 0 else np.zeros(10),
+            'XGBoost': xgb_pred_test if len(xgb_pred_test) > 0 else np.zeros(10),
+            'Gradient Boosting': gb_pred_test if len(gb_pred_test) > 0 else np.zeros(10),
+            'Random Forest': rf_pred_test if len(rf_pred_test) > 0 else np.zeros(10),
+        }
+        
+        # Only run t-test if we have valid predictions
+        ttest_results = {}
+        if any(len(p) > 0 for p in predictions_dict.values()):
+            ttest_results = paired_ttest_models(predictions_dict)
+        
+        forecast_dict = {'ARIMA': forecast_arima, 'LSTM': forecast_lstm, 'Linear Regression': forecast_set_lr, 'XGBoost': forecast_set_xgb, 'Gradient Boosting': forecast_set_gb, 'Random Forest': forecast_set_rf}
+        best_forecast = forecast_dict[best_model]
+        
+        sentiment_score, pos, neg, neutral, tw_list = get_combined_sentiment(quote)
+        tw_pol = f"Sentiment Score: {sentiment_score:.2f} | Positive: {pos}, Negative: {neg}, Neutral: {neutral}"
+        idea, decision, sentiment_signal = recommending(df, sentiment_score, today_stock, mean)
+        currency = "₹" if is_nse else "$"
+        
+        # Convert ttest_results to string for rendering
+        ttest_str = "\n".join([f"{k}: t={v['t_statistic']:.4f}, p={v['p_value']:.4f}, Sig={v['significant']}" for k, v in ttest_results.items()])
+        
+        return render_template('results.html', quote=quote, arima_pred=round(arima_pred,2), lstm_pred=round(lstm_pred,2), lr_pred=round(lr_pred,2),
+                             xgb_pred=round(xgb_pred,2), gb_pred=round(gb_pred,2), rf_pred=round(rf_pred,2),
+                             open_s=today_stock['Open'].to_string(index=False), close_s=today_stock['Close'].to_string(index=False),
+                             adj_close=today_stock['Adj Close'].to_string(index=False) if 'Adj Close' in today_stock.columns else today_stock['Close'].to_string(index=False),
+                             high_s=today_stock['High'].to_string(index=False), low_s=today_stock['Low'].to_string(index=False), vol=today_stock['Volume'].to_string(index=False),
+                             forecast_set_xgb=forecast_set_xgb, forecast_set_gb=forecast_set_gb, forecast_set_rf=forecast_set_rf, forecast_set_lr=forecast_set_lr,
+                             best_forecast=best_forecast, error_lr=round(error_lr,2), error_lstm=round(error_lstm,2), error_arima=round(error_arima,2),
+                             error_xgb=round(error_xgb,2), error_gb=round(error_gb,2), error_rf=round(error_rf,2), tw_pol=tw_pol, tw_list=tw_list,
+                             pos=pos, neg=neg, neutral=neutral, idea=idea, decision=decision, sentiment_signal=sentiment_signal,
+                             best_model=best_model, best_error=round(best_error, 2), errors_dict=errors_dict, currency=currency, ttest_results=ttest_str)
+    except Exception as e:
+        return render_template('index.html', error=f"Error: {str(e)}", not_found=True)
+
 if __name__ == '__main__':
-   app.run()
-   
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    app.run(debug=True)

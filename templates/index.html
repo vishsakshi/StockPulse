@@ -1,295 +1,598 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<title>JKS</title>
-<meta name="description" content="">
-<meta name="author" content="">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Pulse - Stock Price Prediction</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
 
-<!-- Favicons -->
-<link rel="shortcut icon" sizes="16x16" href="{{ url_for('static', filename='logo-2.png') }}"/>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 50%, #0d1117 100%);
+            min-height: 100vh;
+            color: #e0e0e0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            position: relative;
+            overflow-x: hidden;
+        }
 
-<!-- Bootstrap -->
-<link rel="stylesheet" type="text/css"  href="{{ url_for('static', filename='bootstrap.css') }}">
+        /* Animated Background */
+        .animated-background {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+            overflow: hidden;
+        }
 
-<!-- Fonts -->
-<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='font-awesome.css') }}">
-<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='simple-line-icons.css') }}" media="screen" />
-<link rel="stylesheet" href="{{ url_for('static', filename='et-line-font.css') }}">
+        .floating-coin {
+            position: absolute;
+            font-size: 40px;
+            opacity: 0.1;
+            animation: float-bounce 8s ease-in-out infinite;
+        }
 
-<!-- MENU CSS -->
-<link rel="stylesheet" href="{{ url_for('static', filename='menuzord.css') }}">
+        .coin-1 {
+            top: 10%;
+            left: 5%;
+            animation-delay: 0s;
+            font-size: 50px;
+        }
 
-<!-- FONT AWESOME -->
-<link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/font-awesome/4.5.0/css/font-awesome.min.css">
+        .coin-2 {
+            top: 20%;
+            right: 10%;
+            animation-delay: 1.5s;
+            font-size: 45px;
+        }
 
-<!-- Stylesheet -->
-<link rel="stylesheet" type="text/css"  href="{{ url_for('static', filename='style.css') }}">
+        .coin-3 {
+            bottom: 20%;
+            left: 15%;
+            animation-delay: 2s;
+            font-size: 55px;
+        }
 
-<!-- Responsive -->
-<link rel="stylesheet" type="text/css"  href="{{ url_for('static', filename='responsive.css') }}">
+        .coin-4 {
+            top: 60%;
+            right: 5%;
+            animation-delay: 2.5s;
+            font-size: 40px;
+        }
 
-<!-- Animate.min -->
-<link rel="stylesheet" type="text/css"  href="{{ url_for('static', filename='animate.min.css') }}">
+        .coin-5 {
+            bottom: 15%;
+            right: 25%;
+            animation-delay: 3s;
+            font-size: 50px;
+        }
+
+        @keyframes float-bounce {
+            0%, 100% {
+                transform: translateY(0px) rotateZ(0deg) scale(1);
+                opacity: 0.1;
+            }
+            25% {
+                transform: translateY(-40px) rotateZ(90deg) scale(1.1);
+                opacity: 0.15;
+            }
+            50% {
+                transform: translateY(-80px) rotateZ(180deg) scale(1);
+                opacity: 0.2;
+            }
+            75% {
+                transform: translateY(-40px) rotateZ(270deg) scale(1.1);
+                opacity: 0.15;
+            }
+        }
+
+        /* Main Container */
+        .main-container {
+            width: 100%;
+            max-width: 900px;
+            animation: slideUp 0.8s ease-out;
+            position: relative;
+            z-index: 10;
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(40px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Header */
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 50px;
+            animation: slideDown 0.8s ease-out;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .logo-circle {
+            width: 60px;
+            height: 60px;
+            background: linear-gradient(135deg, #FFA500, #FFD700);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            box-shadow: 0 10px 30px rgba(255, 165, 0, 0.4);
+            animation: spin 3s linear infinite;
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg) scale(1); }
+            to { transform: rotate(360deg) scale(1); }
+        }
+
+        .logo-circle:hover {
+            animation: spin-bounce 0.8s ease-in-out;
+        }
+
+        @keyframes spin-bounce {
+            0%, 100% { transform: rotate(0deg) scale(1); }
+            25% { transform: rotate(90deg) scale(1.15); }
+            50% { transform: rotate(180deg) scale(1); }
+            75% { transform: rotate(270deg) scale(1.15); }
+        }
+
+        h1 {
+            font-size: 42px;
+            background: linear-gradient(135deg, #FFA500, #FFD700);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: -1px;
+        }
+
+        /* Form Container */
+        .form-container {
+            background: rgba(20, 30, 60, 0.9);
+            backdrop-filter: blur(20px);
+            border: 2px solid rgba(255, 165, 0, 0.3);
+            border-radius: 25px;
+            padding: 50px;
+            box-shadow: 0 25px 80px rgba(0, 0, 0, 0.5);
+            animation: fadeInUp 1s ease-out 0.4s both;
+            position: relative;
+        }
+
+        /* Pulse Animation for Background */
+        .form-container::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: radial-gradient(circle at 50% 50%, rgba(255, 165, 0, 0.1), transparent);
+            border-radius: 25px;
+            animation: pulse-glow 3s ease-in-out infinite;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        @keyframes pulse-glow {
+            0%, 100% {
+                opacity: 0.3;
+                transform: scale(1);
+            }
+            50% {
+                opacity: 0.6;
+                transform: scale(1.02);
+            }
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .form-title {
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 10px;
+            color: white;
+            text-align: center;
+        }
+
+        .form-description {
+            text-align: center;
+            color: #b0b8d4;
+            margin-bottom: 40px;
+            font-size: 14px;
+        }
+
+        /* Input Group */
+        .input-group {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+            animation: fadeInUp 1s ease-out 0.5s both;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 12px;
+            font-weight: 700;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #FFA500;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            padding: 16px 20px;
+            border: 2px solid rgba(255, 165, 0, 0.3);
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            color: white;
+            font-size: 18px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        input[type="text"]::placeholder {
+            color: rgba(255, 255, 255, 0.3);
+            text-transform: uppercase;
+        }
+
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #FFA500;
+            background: rgba(255, 165, 0, 0.1);
+            box-shadow: 0 0 25px rgba(255, 165, 0, 0.3), inset 0 0 15px rgba(255, 165, 0, 0.05);
+            animation: input-glow 0.6s ease-out;
+        }
+
+        @keyframes input-glow {
+            0% {
+                box-shadow: 0 0 5px rgba(255, 165, 0, 0.1), inset 0 0 5px rgba(255, 165, 0, 0.02);
+            }
+            50% {
+                box-shadow: 0 0 30px rgba(255, 165, 0, 0.4), inset 0 0 15px rgba(255, 165, 0, 0.1);
+            }
+            100% {
+                box-shadow: 0 0 25px rgba(255, 165, 0, 0.3), inset 0 0 15px rgba(255, 165, 0, 0.05);
+            }
+        }
+
+        /* Submit Button */
+        .submit-btn {
+            width: 100%;
+            padding: 18px 30px;
+            background: linear-gradient(135deg, #FFA500, #FFD700);
+            color: #0a0e27;
+            border: none;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 12px 40px rgba(255, 165, 0, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            animation: fadeInUp 1s ease-out 0.6s both;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .submit-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            transition: left 0.5s;
+            border-radius: 12px;
+            pointer-events: none;
+        }
+
+        .submit-btn:hover::before {
+            left: 100%;
+        }
+
+        .submit-btn:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 18px 50px rgba(255, 165, 0, 0.6);
+        }
+
+        .submit-btn:active {
+            transform: translateY(-1px);
+        }
+
+        .submit-btn:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+            animation: none;
+        }
+
+        .btn-text {
+            font-size: 18px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .spinner {
+            display: none;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(10, 14, 39, 0.3);
+            border-top-color: #0a0e27;
+            border-radius: 50%;
+            animation: spin-loader 0.8s linear infinite;
+        }
+
+        @keyframes spin-loader {
+            to { transform: rotate(360deg); }
+        }
+
+        .spinner.show {
+            display: block;
+        }
+
+        /* Error Message */
+        .error-message {
+            color: #ff6b6b;
+            font-size: 14px;
+            margin-top: 12px;
+            display: none;
+            text-align: center;
+            padding: 12px;
+            background: rgba(255, 107, 107, 0.1);
+            border-radius: 8px;
+            border: 1px solid rgba(255, 107, 107, 0.3);
+        }
+
+        .error-message.show {
+            display: block;
+            animation: shake 0.4s ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        /* Loading overlay */
+        .loading-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            z-index: 1000;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        .loading-overlay.show {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .loading-content {
+            text-align: center;
+            color: white;
+        }
+
+        .loading-spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid rgba(255, 165, 0, 0.3);
+            border-top-color: #FFA500;
+            border-radius: 50%;
+            animation: spin-loader 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        .loading-text {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .form-container {
+                padding: 30px 20px;
+            }
+
+            h1 {
+                font-size: 32px;
+            }
+
+            .form-title {
+                font-size: 22px;
+            }
+
+            .logo-circle {
+                width: 50px;
+                height: 50px;
+                font-size: 26px;
+            }
+
+            input[type="text"] {
+                font-size: 16px;
+                padding: 14px 16px;
+            }
+
+            .submit-btn {
+                font-size: 16px;
+                padding: 16px 20px;
+            }
+
+            .input-group {
+                flex-direction: column;
+            }
+        }
+    </style>
 </head>
-
 <body>
-
-<!--preloader start-->
-
-<!--preloader end--> 
-
-<!-- Nav Bar-->
-
-<nav class="navbar-fixed-top transparrent-bg">
-  <div class="container">
-    <div id="menuzord" class="menuzord red"> <a href="http://localhost/www/wordpress-5.6.2/wordpress/" class="menuzord-brand"><img src="{{url_for('static', filename='logo-2.png')}}" />
-
-</a>
-      <ul class="menuzord-menu mp_menu">
-        <li class="active"><a href="http://localhost/www/wordpress-5.6.2/wordpress/">HOME</a>
-        </li>
-        <li><a href="http://localhost/www/wordpress-5.6.2/wordpress/dashboard">DASHBOARD</a>
-          
-        </li>
-        <li><a href="http://localhost/www/wordpress-5.6.2/wordpress/know-more/">ABOUT</a>
-          
-        </li>
-        <!-- <li><a href="http://localhost/www/wordpress-5.6.2/wordpress/currency-converter/">CURRENCY CONVERTER</a>
-
-        </li> -->
-        <li><a href="http://localhost/www/wordpress-5.6.2/wordpress/home-2/#contact">CONTACT US</a>
-          
-        </li>
-        
-      </ul>
-      
+    <!-- Animated Background Elements -->
+    <div class="animated-background">
+        <div class="floating-coin coin-1">💰</div>
+        <div class="floating-coin coin-2">📈</div>
+        <div class="floating-coin coin-3">💹</div>
+        <div class="floating-coin coin-4">🎯</div>
+        <div class="floating-coin coin-5">✨</div>
     </div>
-  </div>
-</nav>
 
-<!-- END Nav Bar --> 
-
-<!-- Header -->
-<div id="home" class="bg-inner low-back-gradient-inner">
-  <div class="text-con-inner low-back-up">
-    <div class="container">
-      <div style="padding-top: 40px" class="row">
-        <div class="lead col-lg-12 col-xm-12 text-center">
-          <h1><span class="top-heading-inner">PREDICT THE FUTURE</span> </h1>
-          <div class="list-o-i white">
-            <p class="white no-p"></p>
-            <div class="pagenation_links"><a href="index.html" class="yellow"><br></a><i> </i></div>
-          </div>
+    <!-- Loading Overlay -->
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loading-content">
+            <div class="loading-spinner"></div>
+            <div class="loading-text">Predicting Stock Price...</div>
         </div>
-      </div>
     </div>
-  </div>
-</div>
-<!-- ENd Header --> 
 
-<!-- Login  -->
-<div class="login_page login_solid_bg">
-  <div class="container">
-    <div class="log_in_logo text-center"> <img style="height: 250px" src="{{url_for('static', filename='tile7.png')}}" </div>
-    <div class="log_in_box">
-      <form class="login" action = "{{ url_for('insertintotable') }}" method = "POST">
-        <div class="login_title">
-          <h2>PLEASE ENTER A STOCK SYMBOL</h2>{% if not_found %}
-          <div class="alert alert-danger" style="color: red;" role="alert">
-  Stock Symbol (Ticker) Not Found. Please Enter a Valid Stock Symbol
-</div>
-          {% endif %}
-        </div>
-        <div class="form-group">
-          <input type="text" class="form-control" name = "nm" placeholder="Company Stock Symbol">
+    <div class="main-container">
+        <!-- Header -->
+        <header>
+            <div class="logo-circle">📊</div>
+            <h1>Stock Pulse</h1>
+        </header>
 
-        </div>
-        <div class="form-group">
-          
-        </div>
-        <div class="form-group">
-          <button class="btn btn-login">PREDICT THE FUTURE</button>
-        </div>
-        
-      </form>
-    </div>
-  </div>
-</div>
-<!-- End Lgin  --> 
+        <!-- Main Form -->
+        <div class="form-container">
+            <h2 class="form-title">🔮 Predict Stock Price</h2>
+            <p class="form-description">Just enter the stock ticker symbol</p>
 
-<!-- Demo Heading -->
-
-<div class="main-area top-download text-center ">
-  <div class="container">
-    <div class="row">
-      <div class="col-md-8">
-        <p class="top-btn-text"> </p>
-      </div>
-      <div class="col-md-4 btn-ma"> </div>
-    </div>
-  </div>
-</div>
-
-<!-- END Demo Heading --> 
-
-<!-- Footer Start  -->
-
-<div class="footer-section-area padding-top-bottom">
-  <div class="container">
-    <div class="row">
-      <div class="col-lg-3 col-md-3 col-sm-6 col-xs-12"><img  src="{{url_for('static', filename='logo-2.png')}}"</a>
-        <p class="white">JKS was started with a common goal of serving the finance community while they make transitions. All our team members bring to table their unique expertise and experience of stock market which they would like to pass on to future investors.</p>
-        
-      </div>
-      <div class="col-lg-3 col-md-3 col-sm-6 col-xs-12">
-        <div class="title">
-          <h3>Contact Us</h3>
-        </div>
-        <div class="popular-post">
-         <ul>
-          <li><a href="#"> <i class="fa fa-map-marker fa-2x"></i>
-JKS, Office 206, Hubtown Solaris, Prof. NS Phadke Road,
-Churchgate (E) Mumbai, Maharashtra, India </a></li>
-          <li><a href="#"><i class="fa fa-envelope-o fa-2x"></i>info.bom@jks.com</a></li>
-          <li><a href="#"><i class="fa fa-phone fa-2x"></i>+91 98 19384052</a></li>
-        </ul>
-
-
-         
-        </div>
-      </div>
-      <div class="col-lg-3 col-md-3 col-sm-6 col-xs-12">
-        <div class="title">
-          <h3>Quick Links</h3>
-        </div>
-        <div class="information">
-          <ul>
-            <li><a href="http://localhost/www/wordpress-5.6.2/wordpress/"> <i class="fa fa-arrow-right"></i> HOME</a></li>
-            <li><a href="http://localhost/www/wordpress-5.6.2/wordpress/dashboard"> <i class="fa fa-arrow-right"></i> DASHBOARD</a></li>
-            <li><a href="http://localhost/www/wordpress-5.6.2/wordpress/know-more/"> <i class="fa fa-arrow-right"></i> ABOUT</a></li>
-            <!-- <li><a href="http://localhost/www/wordpress-5.6.2/wordpress/currency-converter/"> <i class="fa fa-arrow-right"></i> CURRENCY CONVERTER</a></li> -->
-            <li><a href="http://localhost/www/wordpress-5.6.2/wordpress/home-2/#contact"> <i class="fa fa-arrow-right"></i> CONTACT US</a></li>
-
-          </ul>
-        </div>
-      </div>
-      <div class="col-lg-3 col-md-3 col-sm-6 col-xs-12">
-        <div class="title">
-          <h3>LOCATION</h3>
-        </div>
-        <div class="our-service">
-          <iframe src="https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d60383.60024757153!2d72.8317!3d18.9325!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x65cbb9c5d81e88aa!2sJKS%20Wealth%20Management%20Pvt.%20Ltd!5e0!3m2!1sen!2sus!4v1571992752493!5m2!1sen!2sus" width="300" height="300" frameborder="0" style="border:0;" allowfullscreen="false"></iframe>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- End Footer --> 
-
-<!-- Copyright Start  -->
-
-<div class="copy-right-area">
-  <div class="container">
-    <div class="row">
-      <div class="col-lg-8 col-md-8 col-sm-8 col-xs-12">
-        <div class="copy-right">
-          <p></p>
-        </div>
-      </div>
-      <div class="col-lg-4 col-md-4 col-sm-4 col-xs-12">
-        <div class="social-media">
-          <ul>
-            <li><a href="index2.html#"><i class="fa fa-facebook" aria-hidden="true"></i></a></li>
-            <li><a href="index2.html#"><i class="fa fa-twitter" aria-hidden="true"></i></a></li>
-            <li><a href="index2.html#"><i class="fa fa-linkedin" aria-hidden="true"></i></a></li>
-            <li><a href="index2.html#"><i class="fa fa-pinterest-p" aria-hidden="true"></i></a></li>
-            <li><a href="index2.html#"><i class="fa fa-skype" aria-hidden="true"></i></a></li>
-            <li><a href="index2.html#"><i class="fa fa-youtube-play" aria-hidden="true"></i></a></li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- End Copyright --> 
-
-<!--Contact Popup-->
-
-<div class="modal fade pop-box" id="donate-popup" tabindex="-1" role="dialog" aria-labelledby="donate-popup" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content"> 
-      <!--Donation div-->
-      <div class="donation-div">
-        <div class="donation-plz">
-          <form method="post" action="contact.html">
-            
-            <!--Form Portlet--> 
-            
-            <!--Form Portlet-->
-            <div class="form-portlet">
-              <h4>Consultaion Information</h4>
-              <div class="row clearfix">
-                <div class="form-group col-lg-6 col-md-6 col-xs-12">
-                  <div class="field-label">First Name <span class="required">*</span></div>
-                  <input type="text" name="name" value="" placeholder="First Name" required>
+            <form id="predictionForm" method="POST" action="/insertintotable">
+                <label for="ticker">Stock Ticker Symbol</label>
+                <div class="input-group">
+                    <input 
+                        type="text" 
+                        id="ticker" 
+                        name="nm" 
+                        placeholder="e.g., INFY, TCS, RELIANCE" 
+                        required
+                        pattern="[A-Z&\-]{1,10}"
+                        title="Enter a valid stock symbol"
+                        autocomplete="off"
+                    >
                 </div>
-                <div class="form-group col-lg-6 col-md-6 col-xs-12">
-                  <div class="field-label">Last Name <span class="required">*</span></div>
-                  <input type="text" name="name" value="" placeholder="Last Name" required>
-                </div>
-                <div class="form-group col-lg-6 col-md-6 col-xs-12">
-                  <div class="field-label">Email <span class="required">*</span></div>
-                  <input type="email" name="name" value="" placeholder="Email" required>
-                </div>
-                <div class="form-group col-lg-6 col-md-6 col-xs-12">
-                  <div class="field-label">Phone <span class="required">*</span></div>
-                  <input type="text" name="name" value="" placeholder="Phone" required>
-                </div>
-                <div class="form-group col-lg-6 col-md-6 col-xs-12">
-                  <div class="field-label">Address 1 <span class="required">*</span></div>
-                  <input type="text" name="name" value="" placeholder="Address 1" required>
-                </div>
-                <div class="form-group col-lg-6 col-md-6 col-xs-12">
-                  <div class="field-label">Address 2 <span class="required">*</span></div>
-                  <input type="text" name="name" value="" placeholder="Address 2" required>
-                </div>
-              </div>
-            </div>
-            <br>
-            
-            <!--Form Portlet-->
-            
-            <div class="text-left">
-              <button type="submit" class="theme-btn btn-style-two">Send Now</button>
-            </div>
-          </form>
+
+                <div class="error-message" id="errorMessage"></div>
+
+                <button type="submit" class="submit-btn" id="submitBtn">
+                    <span class="spinner" id="spinner"></span>
+                    <span class="btn-text">Predict Now</span>
+                </button>
+            </form>
         </div>
-      </div>
     </div>
-    <!-- /.modal-content --> 
-  </div>
-  <!-- /.modal-dialog --> 
-</div>
 
-<!-- END Donate Popup--> 
+    <script>
+        const form = document.getElementById('predictionForm');
+        const tickerInput = document.getElementById('ticker');
+        const errorMessage = document.getElementById('errorMessage');
+        const submitBtn = document.getElementById('submitBtn');
+        const spinner = document.getElementById('spinner');
+        const loadingOverlay = document.getElementById('loadingOverlay');
 
-<!-- Back to Top --> 
-<a href="#" id="back-to-top" title="Back to top"><img src="{{url_for('static', filename='top-arrow.png')}}"</a> 
+        // Auto-uppercase the input
+        tickerInput.addEventListener('input', function() {
+            this.value = this.value.toUpperCase();
+            errorMessage.classList.remove('show');
+        });
 
-<!-- js file  --> 
-<script type="text/javascript" src="{{url_for('static', filename='jquery.min.js')}}"></script> 
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
 
-<!-- Bootstrap JS  --> 
-<script type="text/javascript" src="{{url_for('static', filename='bootstrap.js')}}"></script> 
+            const ticker = tickerInput.value.trim();
 
-<!-- Menu JS  --> 
-<script type="text/javascript" src="{{url_for('static', filename='menuzord.js')}}"></script> 
+            // Validation
+            if (!ticker) {
+                showError('Please enter a stock ticker');
+                return;
+            }
 
-<!-- main js --> 
-<script type="text/javascript" src="{{url_for('static', filename='main.js')}}"></script>
+            if (ticker.length > 10) {
+                showError('Stock ticker is too long');
+                return;
+            }
+
+            // Show loading state
+            submitBtn.disabled = true;
+            spinner.classList.add('show');
+            loadingOverlay.classList.add('show');
+            errorMessage.classList.remove('show');
+
+            // Ensure the input has the correct value
+            tickerInput.value = ticker;
+
+            // Submit the form
+            console.log('Submitting ticker:', ticker);
+            setTimeout(() => {
+                this.submit();
+            }, 500);
+        });
+
+        function showError(message) {
+            errorMessage.textContent = '❌ ' + message;
+            errorMessage.classList.add('show');
+        }
+
+        // Reset button state if page is not redirected
+        window.addEventListener('beforeunload', function() {
+            submitBtn.disabled = false;
+            spinner.classList.remove('show');
+        });
+    </script>
 </body>
 </html>
