@@ -1,7 +1,7 @@
-consumer_key= '7x7w8Ti8GmMtuhvj7IXBuvZmP'
-consumer_secret= 'kpFGcKiGxP9dJtlQzZ99p2OK9HM0IjA1I8n23N40VJyctOzvkG'
+consumer_key= ''
+consumer_secret= ''
 
-access_token='1365544389498474497-97lzyZE9lroLNDzLhvW1dLS3MDKfV5'
-access_token_secret='8mF9CrBt4SvmewPZaapgL7kkh2iJus824SvhBJOvDpXlw'
+access_token=''
+access_token_secret=''
 
 num_of_tweets = int(300)
